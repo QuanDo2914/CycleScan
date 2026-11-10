@@ -1,0 +1,9 @@
+# Milestone 1: grouped splits. Used by src/split.py.
+seed: 441               # Python + NumPy seed, also the StratifiedGroupKFold seed
+val_fraction: 0.2       # -> 5 folds; one fold becomes val
+phash_threshold: 6      # max Hamming distance (of 64 bits) to call two images near-duplicates
+
+# Your own bikes reserved for the frozen test set. Use the manifest bike_id,
+# i.e. "own_" + the folder name under data/raw/own/. Example:
+#   test_bike_ids: [own_bike1, own_bike2]
+test_bike_ids: []

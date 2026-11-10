@@ -1,0 +1,18 @@
+# Images stay out of git (raw data is backed up separately)
+data/raw/
+data/train/
+data/val/
+data/test/
+data/phash_cache.csv
+# Large run outputs; metrics/configs/CSVs in results/ ARE committed
+results/**/misclassified/
+*.pt
+*.pth
+*.joblib
+
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.ipynb_checkpoints/
+.claude/settings.local.json

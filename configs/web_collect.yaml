@@ -1,0 +1,19 @@
+# Web image collection for train/val. Used by src/collect_web.py.
+use_wikimedia: true
+use_openverse: true
+max_images_per_class: 150   # candidates downloaded per class, before your labeling
+per_query_limit: 100        # search results requested per query per source
+download_width: 1280        # Commons thumbnail width in px (originals can be huge)
+
+# Openverse license codes. ND licenses are excluded.
+allowed_licenses: [cc0, pdm, by, by-sa, by-nc, by-nc-sa]
+
+queries:
+  cassette: ["bicycle cassette sprockets", "bicycle rear cassette", "bike cassette close up"]
+  rear_derailleur: ["rear derailleur", "bicycle rear derailleur", "bike derailleur close up"]
+  crankset: ["bicycle crankset", "bicycle chainring crank", "bike crank arm chainring"]
+  brake_caliper: ["bicycle brake caliper", "bicycle rim brake", "disc brake caliper bicycle"]
+  brake_rotor: ["bicycle disc brake rotor", "bike brake disc rotor", "mountain bike disc brake"]
+  pedal: ["bicycle pedal", "clipless pedal bicycle", "bike flat pedal"]
+  saddle: ["bicycle saddle", "bike seat saddle", "road bike saddle"]
+  handlebar: ["bicycle handlebar", "drop handlebar bicycle", "bike handlebar stem"]

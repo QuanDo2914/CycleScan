@@ -1,0 +1,9 @@
+# Milestone 1 (tested with these versions on Python 3.13)
+pandas>=2.2          # tested 3.1.1
+numpy>=1.26          # tested 2.5.4
+scikit-learn>=1.4    # tested 1.9.1
+Pillow>=10.0         # tested 13.0.0
+ImageHash>=4.3       # tested 4.3.2
+PyYAML>=6.0          # tested 6.0.3
+requests>=2.31       # tested 2.34.2
+# Milestone 2 will add: scikit-image, torch, torchvision (ask first)
