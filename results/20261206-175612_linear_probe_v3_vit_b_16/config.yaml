@@ -1,0 +1,7 @@
+# v3 step 1 (report/v3_plan.md): frozen vit_b_16 features + logistic regression,
+# same C grid and the same 5 grouped folds as v2; installed-only OOF macro-F1.
+experiment: linear_probe_v3_vit_b_16
+backbone: vit_b_16
+seed: 441
+cv_folds: 5
+C: [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 3.0]

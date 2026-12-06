@@ -1,0 +1,15 @@
+{
+  "backbone": "resnet50",
+  "best": {
+    "C": 1.0
+  },
+  "cv_accuracy": 0.8152295632698768,
+  "cv_installed_accuracy": 0.8087091757387247,
+  "cv_installed_macro_f1": 0.7784158837120196,
+  "cv_macro_f1": 0.8029654312279779,
+  "model": "linear_probe",
+  "n_configs_tried": 10,
+  "n_train": 893,
+  "seed": 441,
+  "selection": "5-fold grouped CV on train+val, installed macro-F1"
+}

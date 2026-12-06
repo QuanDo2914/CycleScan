@@ -1,0 +1,15 @@
+{
+  "backbone": "efficientnet_v2_s",
+  "best": {
+    "C": 0.3
+  },
+  "cv_accuracy": 0.826427771556551,
+  "cv_installed_accuracy": 0.8367029548989113,
+  "cv_installed_macro_f1": 0.8199450144275046,
+  "cv_macro_f1": 0.8232206854687745,
+  "model": "linear_probe",
+  "n_configs_tried": 10,
+  "n_train": 893,
+  "seed": 441,
+  "selection": "5-fold grouped CV on train+val, installed macro-F1"
+}

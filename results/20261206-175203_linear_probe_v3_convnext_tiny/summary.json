@@ -1,0 +1,15 @@
+{
+  "backbone": "convnext_tiny",
+  "best": {
+    "C": 1.0
+  },
+  "cv_accuracy": 0.8701007838745801,
+  "cv_installed_accuracy": 0.8709175738724728,
+  "cv_installed_macro_f1": 0.8567816758346443,
+  "cv_macro_f1": 0.8688021692396246,
+  "model": "linear_probe",
+  "n_configs_tried": 10,
+  "n_train": 893,
+  "seed": 441,
+  "selection": "5-fold grouped CV on train+val, installed macro-F1"
+}

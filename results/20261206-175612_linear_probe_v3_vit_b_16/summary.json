@@ -1,0 +1,15 @@
+{
+  "backbone": "vit_b_16",
+  "best": {
+    "C": 0.03
+  },
+  "cv_accuracy": 0.8286674132138858,
+  "cv_installed_accuracy": 0.8320373250388803,
+  "cv_installed_macro_f1": 0.8195041296284102,
+  "cv_macro_f1": 0.8263797306186371,
+  "model": "linear_probe",
+  "n_configs_tried": 10,
+  "n_train": 893,
+  "seed": 441,
+  "selection": "5-fold grouped CV on train+val, installed macro-F1"
+}
