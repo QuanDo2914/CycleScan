@@ -1,0 +1,9 @@
+# One-time evaluation on test_own (your own photos), after src.add_test_own froze it. Run dirs are the val-selected models.
+split: test_own
+seed: 441
+alpha: 0.05
+timing_images: 50
+runs:
+  hog_svm: results/20261206-010410_hog_svm
+  linear_probe: results/20261206-010426_linear_probe
+  cnn_transfer: results/20261206-010446_cnn_transfer
