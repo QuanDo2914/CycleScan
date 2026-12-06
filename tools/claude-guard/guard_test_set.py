@@ -4,6 +4,8 @@
 Blocks any tool call that reads, lists, or searches
   - data/test/
   - data/raw/own/<test bike>/   (bikes listed in configs/split.yaml test_bike_ids)
+  - every image whose manifest row has split=test (web test images live in
+    data/raw/web/ next to train/val images, so they are blocked by file name)
   - the whole data/ tree at once (recursive listings would reveal test files)
 The one exception is a Bash command that runs src/evaluate.py, the only
 code allowed to use the test set (final evaluation phase).
@@ -43,6 +45,20 @@ def test_bike_folders() -> list[str]:
             ids = [ln.split("-", 1)[1].strip().strip("'\"") for ln in block.group(1).splitlines() if "-" in ln]
     # bike_id "own_<folder>" lives at data/raw/own/<folder>/
     return [f"data/raw/own/{i[4:] if i.startswith('own_') else i}" for i in ids]
+
+
+def manifest_test_files() -> set[str]:
+    """File names of test-split images, read with the csv module (no pandas)."""
+    import csv
+
+    path = ROOT / "data" / "manifest.csv"
+    if not path.exists():
+        return set()
+    with open(path, newline="") as f:
+        return {Path(r["image_path"]).name for r in csv.DictReader(f) if r.get("split", "").startswith("test")}
+
+
+IMAGE_NAME_RE = re.compile(r"[\w.-]+\.(?:jpe?g|png|webp|heic|tiff?)", re.I)
 
 
 def strings_in(obj: object) -> list[str]:
@@ -92,7 +108,7 @@ def main() -> None:
     if EVALUATE_RE.search(command) and not re.search(r"[;&|`$]", command):
         return  # running final evaluation (alone) is the one allowed use
 
-    protected = ["data/test"] + test_bike_folders()
+    protected = ["data/test", "data/test_own"] + test_bike_folders()
     # Only path-like fields: writing code that *mentions* data/test is fine.
     keys = [k for k in PATH_KEYS if not (tool == "Grep" and k == "pattern")]  # Grep pattern is a regex, not a path
     texts = [normalize(s) for k in keys for s in strings_in(tool_input.get(k, ""))]
@@ -100,6 +116,12 @@ def main() -> None:
         for p in protected:
             if re.search(rf"(^|[\s'\"=/]){re.escape(p)}(/|\b|$)", text) or text.startswith(p):
                 block(f"touches {p}")
+
+    test_files = manifest_test_files()
+    if test_files:
+        for text in texts:
+            if any(name in test_files for name in IMAGE_NAME_RE.findall(text)):
+                block("touches a test-split image")
 
     if tool == "Bash" and BROAD_LISTING_RE.search(normalize(tool_input.get("command", ""))):
         block("recursive listing of data/ would include test images")

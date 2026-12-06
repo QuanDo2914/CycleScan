@@ -2,13 +2,22 @@
 
 Expected layout (one folder per physical bike, one per photo session):
 
-    data/raw/own/<bike_id>/<session_id>/<file>.jpg
-    data/raw/own/<bike_id>/<session_id>/<label>/<file>.jpg   (optional)
+    data/raw/own/<bike>/<session>/<label>/<file>.jpg
+    data/raw/own/<bike>/<session>/<label>/<part>/<file>.jpg   (bike has two of this part)
+    data/raw/own/<bike>/<session>/<file>.jpg                  (label it later)
 
-If you sort photos into a subfolder named after a class (or `ambiguous`),
-that folder name is used as the label for NEW rows only. Otherwise the
-label is left blank for you to fill in. Existing rows are never changed:
-labels and splits you already set are kept as they are.
+`<label>` is one of the 8 classes or `ambiguous`; it is used as the label for
+NEW rows only. `<part>` names one physical component when a bike has more
+than one of that class, e.g. `pedal/left/` and `pedal/right/`, or
+`brake_rotor/front/` and `brake_rotor/rear/`.
+
+    bike_id    = own_<bike>
+    part_id    = own_<bike>_<label>[_<part>]   (blank until labeled)
+    session_id = own_<bike>_<session>
+    context    = installed (own photos are of parts on a bicycle; edit by hand
+                 for any product-style shot)
+
+Existing rows are never changed: labels and splits you already set are kept.
 
 Web images are added by src/collect_web.py, not by this script.
 
@@ -47,15 +56,22 @@ def scan_own_photos(own_dir: Path, root: Path = ROOT) -> list[dict[str, str]]:
             print(f"skipping file outside <bike_id>/<session_id>/: {len(parts)} level(s) deep")
             continue
         bike_id, session_id = parts[0], parts[1]
-        label_folder = parts[2] if len(parts) == 4 else ""
+        label_folder = parts[2] if len(parts) >= 4 else ""
         label = label_folder if label_folder in VALID_LABELS else ""
+        part = parts[3] if len(parts) == 5 else ""
+        if len(parts) > 5:
+            print(f"skipping file nested too deep: {len(parts)} levels")
+            continue
+        part_id = f"own_{bike_id}_{label}" + (f"_{part}" if part else "") if label else ""
         rows.append(
             {
                 "image_path": path.relative_to(root).as_posix(),
                 "label": label,
                 "split": "",
                 "bike_id": f"own_{bike_id}",
+                "part_id": part_id,
                 "session_id": f"own_{bike_id}_{session_id}",
+                "context": "installed",
                 "source": "own",
                 "license": "own",
                 "notes": "",

@@ -1,0 +1,21 @@
+# Round 3 (Dec 6): after rounds 1-2, installed brake_rotor (30), pedal (51) and
+# cassette (52) are still short of a 35/class installed test set plus a mostly
+# installed train set. Keyword search was ~1% on-topic, so this round lists
+# curated Wikimedia Commons categories (and subcategories), plus brand and
+# part-name keywords on Openverse.
+use_wikimedia: true
+use_openverse: true   # only for the plain keyword queries below
+per_query_limit: 400
+category_depth: 2
+download_width: 1280
+allowed_licenses: [cc0, pdm, by, by-sa, by-nc, by-nc-sa]
+
+max_images_per_class:
+  brake_rotor: 600
+  pedal: 400
+  cassette: 400
+
+queries:
+  brake_rotor: ["Category:Bicycle disk brakes", "Category:Bicycle disc brakes", "shimano rotor", "avid rotor", "hope rotor", "sram rotor", "disc brake mtb", "front disc brake", "rear disc brake", "fork disc brake", "XT brake"]
+  pedal: ["Category:Bicycle pedals", "shimano pedal", "flat pedals mtb", "pedal crank arm", "look pedal", "bike pedal closeup"]
+  cassette: ["Category:Bicycle cassettes", "shimano cassette", "sram cassette", "cassette derailleur", "rear cogs", "sprockets rear wheel bike"]

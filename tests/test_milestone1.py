@@ -12,8 +12,20 @@ import imagehash
 import numpy as np
 import pandas as pd
 
-from src.collect_web import license_allowed, parse_commons, parse_openverse
-from src.split import UnionFind, assign_splits, build_groups, cross_split_duplicates, near_duplicate_pairs
+import tempfile
+
+from src.build_manifest import scan_own_photos
+from src.collect_web import WebImage, group_id, license_allowed, parse_commons, parse_openverse
+from src.common import validate_manifest
+from src.split import (
+    UnionFind,
+    assign_splits,
+    build_groups,
+    cap_isolated_in_train,
+    cross_split_duplicates,
+    near_duplicate_pairs,
+    check_test_set,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 GUARD = ROOT / "tools" / "claude-guard" / "guard_test_set.py"
@@ -117,6 +129,90 @@ class SplitTests(unittest.TestCase):
         df = pd.DataFrame({"image_path": ["a", "b", "c"], "split": ["train", "val", "train"]})
         cross = cross_split_duplicates(df, [("a", "b", 2), ("a", "c", 1)])
         self.assertEqual(len(cross), 1)
+
+
+class TAFeedbackTests(unittest.TestCase):
+    def test_cap_isolated_in_train(self) -> None:
+        # pedal train: 6 installed + 10 isolated -> at most 4 isolated may stay (6/10 = 60%).
+        n = 20
+        df = pd.DataFrame({
+            "label": ["pedal"] * 16 + ["saddle"] * 4,
+            "context": ["installed"] * 6 + ["isolated"] * 10 + ["installed"] * 4,
+        })
+        split = pd.Series(["train"] * 16 + ["val"] * 2 + ["train"] * 2)
+        out = cap_isolated_in_train(df, split, 0.6, seed=1)
+        pedal_train = (out == "train") & (df["label"] == "pedal")
+        self.assertEqual(int((pedal_train & (df["context"] == "installed")).sum()), 6)
+        self.assertEqual(int((pedal_train & (df["context"] == "isolated")).sum()), 4)
+        self.assertTrue((out[16:] == split[16:]).all())  # val and compliant classes untouched
+        self.assertEqual(len(out), n)
+
+    def test_shared_part_merges_bikes(self) -> None:
+        df = pd.DataFrame({
+            "image_path": ["a", "b", "c"],
+            "bike_id": ["own_b1", "own_b2", "own_b3"],
+            "part_id": ["own_b1_pedal", "own_b1_pedal", "own_b3_saddle"],
+        })
+        g = build_groups(df, [])
+        self.assertEqual(g[0], g[1])
+        self.assertNotEqual(g[0], g[2])
+
+    def test_isolated_only_groups_go_to_train(self) -> None:
+        classes = ["cassette", "pedal", "saddle"]
+        rows = []
+        for b in range(30):
+            ctx = "installed" if b < 20 else "isolated"
+            for k in range(3):
+                rows.append({"image_path": f"{b}_{k}", "bike_id": f"web_{b}", "label": classes[(b + k) % 3], "context": ctx})
+        df = pd.DataFrame(rows)
+        split = assign_splits(df, df["bike_id"], [], 0.2, seed=441)
+        self.assertTrue((split[df["context"] == "isolated"] == "train").all())
+        self.assertGreater((split == "val").sum(), 0)
+
+    def test_check_test_set(self) -> None:
+        rows = []
+        for bike in range(5):
+            for k in range(8):
+                rows.append({"label": "pedal", "bike_id": f"own_t{bike}", "part_id": f"own_t{bike}_pedal", "context": "installed"})
+        df = pd.DataFrame(rows)
+        mins = {"bikes": 5, "images_per_class": 30, "parts_per_class": 3, "max_part_share": 0.34}
+        report, fails = check_test_set(df, pd.Series(True, index=df.index), mins)
+        self.assertEqual(report["per_class"]["pedal"]["parts"], 5)
+        self.assertFalse(any("pedal" in f for f in fails))
+        self.assertTrue(any("saddle" in f for f in fails))  # no saddle photos
+        df.loc[:20, "part_id"] = "own_t0_pedal"  # one part dominates
+        _, fails = check_test_set(df, pd.Series(True, index=df.index), mins)
+        self.assertTrue(any("pedal: one part" in f for f in fails))
+
+    def test_scan_own_photos_layout(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            own = root / "data/raw/own"
+            for rel in ["bike3/s1/pedal/left/1.jpg", "bike3/s1/saddle/2.jpg", "bike3/s1/3.jpg"]:
+                (own / rel).parent.mkdir(parents=True, exist_ok=True)
+                (own / rel).write_bytes(b"x")
+            rows = {r["image_path"].split("/")[-1]: r for r in scan_own_photos(own, root)}
+            self.assertEqual(rows["1.jpg"]["part_id"], "own_bike3_pedal_left")
+            self.assertEqual(rows["2.jpg"]["part_id"], "own_bike3_saddle")
+            self.assertEqual(rows["3.jpg"]["label"], "")
+            self.assertEqual(rows["1.jpg"]["context"], "installed")
+            self.assertEqual(rows["1.jpg"]["session_id"], "own_bike3_s1")
+
+    def test_web_group_is_photographer(self) -> None:
+        a = WebImage("openverse", "1", "u", "l", "CC BY 2.0", "Jane Doe", ".jpg")
+        b = WebImage("openverse", "2", "u", "l", "CC BY 2.0", "Jane Doe", ".jpg")
+        c = WebImage("openverse", "3", "u", "l", "CC BY 2.0", "", ".jpg")
+        self.assertEqual(group_id(a), "web_openverse_jane-doe")
+        self.assertEqual(group_id(a), group_id(b))
+        self.assertNotEqual(group_id(c), group_id(a))
+
+    def test_validate_requires_context_and_part(self) -> None:
+        df = pd.DataFrame([{
+            "image_path": "x", "label": "pedal", "split": "", "bike_id": "b", "part_id": "",
+            "session_id": "s", "context": "", "source": "own", "license": "own", "notes": ""}])
+        problems = " ".join(validate_manifest(df, root=Path("/nonexistent")))
+        self.assertIn("part_id", problems)
+        self.assertIn("context", problems)
 
 
 if __name__ == "__main__":

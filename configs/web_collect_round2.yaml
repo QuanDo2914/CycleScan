@@ -1,0 +1,28 @@
+# Round 2 (Dec 6): round 1 gave too few INSTALLED rotors, pedals, cassettes,
+# calipers and saddles for a 30+/class installed test set plus a mostly-installed
+# train set. Queries target parts on bikes. Same sources and license rules.
+use_wikimedia: true
+use_openverse: true
+per_query_limit: 100
+download_width: 1280
+allowed_licenses: [cc0, pdm, by, by-sa, by-nc, by-nc-sa]
+
+max_images_per_class:      # new candidates per class, before labeling
+  brake_rotor: 350
+  pedal: 350
+  cassette: 300
+  brake_caliper: 250
+  saddle: 200
+  crankset: 120
+  handlebar: 80
+  rear_derailleur: 60
+
+queries:
+  brake_rotor: ["disc rotor bike", "brake disc bicycle wheel", "hydraulic disc brake bike", "mtb disc brake rotor", "disc brake hub bicycle", "road bike disc brake", "bike rotor", "centerlock rotor"]
+  pedal: ["bike pedals", "pedal on bike", "spd pedal", "mtb flat pedal", "platform pedal bicycle", "toe clip pedal", "clipless pedals road bike", "bicycle crank pedal"]
+  cassette: ["bike cassette", "rear sprocket bicycle", "bike gears rear wheel", "bicycle cogs", "freewheel bicycle", "mtb cassette", "road bike cassette", "rear wheel gears"]
+  brake_caliper: ["bike brake", "caliper brake bicycle", "v-brake", "cantilever brake", "disc brake caliper bike", "road bike brake caliper", "bicycle rim brake close up"]
+  saddle: ["bike seat", "brooks saddle", "leather bicycle seat", "mtb saddle", "bicycle seat close up"]
+  crankset: ["bike crank", "chainring bicycle", "crank arm bicycle", "bicycle chainwheel"]
+  handlebar: ["bike handlebars", "handlebar tape", "mtb handlebar"]
+  rear_derailleur: ["derailleur bike", "rear mech bicycle"]

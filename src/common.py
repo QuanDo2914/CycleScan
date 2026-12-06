@@ -30,14 +30,17 @@ CLASSES: list[str] = [
 ]
 AMBIGUOUS = "ambiguous"
 VALID_LABELS: set[str] = set(CLASSES) | {AMBIGUOUS}
-SPLITS: list[str] = ["train", "val", "test"]
+SPLITS: list[str] = ["train", "val", "test", "test_own"]
+CONTEXTS: set[str] = {"installed", "isolated"}
 
 MANIFEST_COLUMNS: list[str] = [
     "image_path",
     "label",
     "split",
     "bike_id",
+    "part_id",
     "session_id",
+    "context",
     "source",
     "license",
     "notes",
@@ -107,6 +110,16 @@ def validate_manifest(df: pd.DataFrame, root: Path = ROOT) -> list[str]:
         n = (df[col] == "").sum()
         if n:
             problems.append(f"{n} rows have an empty {col}")
+    n_no_part = (df["label"].isin(CLASSES) & (df["part_id"] == "")).sum()
+    if n_no_part:
+        problems.append(f"{n_no_part} labeled rows have an empty part_id")
+
+    bad_ctx = sorted(set(df.loc[df["context"] != "", "context"]) - CONTEXTS)
+    if bad_ctx:
+        problems.append(f"unknown context values: {bad_ctx} (allowed: {sorted(CONTEXTS)})")
+    n_no_ctx = (df["label"].isin(CLASSES) & (df["context"] == "")).sum()
+    if n_no_ctx:
+        problems.append(f"{n_no_ctx} labeled rows have no context (installed/isolated)")
 
     web = df["source"] != "own"
     n_no_license = (web & (df["license"] == "")).sum()
@@ -120,12 +133,14 @@ def validate_manifest(df: pd.DataFrame, root: Path = ROOT) -> list[str]:
     if n_missing:
         problems.append(f"{n_missing} manifest rows point to missing files")
 
-    # Grouping invariant: a bike_id must never be spread over several splits.
+    # Grouping invariant: a bike_id (and a part_id) must never be spread over several splits.
     assigned = df[df["split"] != ""]
-    spread = assigned.groupby("bike_id")["split"].nunique()
-    n_spread = int((spread > 1).sum())
-    if n_spread:
-        problems.append(f"{n_spread} bike_ids appear in more than one split")
+    for col in ["bike_id", "part_id"]:
+        spread = assigned.groupby(col)["split"].nunique()
+        n_spread = int((spread > 1).sum())
+        if n_spread:
+            problems.append(f"{n_spread} {col}s appear in more than one split")
+
     return problems
 
 

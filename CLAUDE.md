@@ -30,12 +30,33 @@ you think are mislabeled or ambiguous, but do not change labels yourself.
 ## Data rules
 
 - Every image is listed in `data/manifest.csv` with columns:
-  `image_path, label, split, bike_id, session_id, source, license, notes`
-- `bike_id` identifies the physical bicycle (or the product, for web images).
+  `image_path, label, split, bike_id, part_id, session_id, context, source, license, notes`
+- `bike_id` identifies the physical bicycle. For web images it identifies
+  the photographer (`web_<provider>_<creator>`), because one person's
+  photos often show the same bike or part from several angles.
+  `part_id` identifies the one physical component the photo is about
+  (e.g. `own_bike3_pedal_left`, `own_bike3_rotor_front`). For web images
+  `part_id` = `bike_id`.
   `session_id` identifies one photo session (same place, day, lighting).
-- Splits are grouped, never random per image. All images sharing a
-  `bike_id` go to the same split. Use grouped splitting
-  (e.g. sklearn `StratifiedGroupKFold` or `GroupShuffleSplit`).
+  `context` is `installed` (part mounted on a bicycle) or `isolated`
+  (part alone, plain background, product-style shot).
+- Splits are grouped by physical instance, never random per image. All
+  images sharing a `bike_id` go to the same split, so every photo of a
+  given physical part stays together (same geometry and wear, so random
+  splitting would leak near-duplicates and inflate validation accuracy).
+  If a part moved between two bikes, those bikes are merged into one group.
+  Use grouped splitting (e.g. sklearn `StratifiedGroupKFold`).
+
+Installed photos in training (TA feedback)
+- The test set is installed parts, so train and val must be mostly
+  installed photos too. Target: at least 60% `installed` per class in
+  train, and val drawn from installed photos wherever possible, so model
+  selection reflects test conditions.
+- Sources for installed photos: my own bikes that are not test bikes,
+  friends' bikes, and bike shop or rack bikes (with permission), each with
+  its own `bike_id`; plus web photos of parts on bicycles.
+- `src/split.py` reports the installed share per class and split.
+  Val metrics are also reported on the installed-only subset.
 - Run a near-duplicate check (perceptual hash) across all splits before
   any training. Duplicates across splits are a bug and must be reported.
 - Web images must have a recorded source URL and license. Prefer openly
@@ -46,8 +67,25 @@ you think are mislabeled or ambiguous, but do not change labels yourself.
 
 ## Test set: frozen
 
-- The test set is independently collected for this project: my own photos
-  of bicycles that do not appear in train or val.
+- Changed Dec 6 (my decision, time constraint): the test set is a held-out
+  set of openly licensed web photos of installed parts, not my own photos.
+  All candidates are labeled blind to split first; then `src/split.py`
+  picks whole photographer groups (`bike_id`) for test at random with a
+  fixed seed, from installed photos only, before any model is trained.
+  Its photographers never appear in train or val, and near-duplicates
+  (pHash) of test images anywhere else stop the script.
+- A second frozen test set, `test_own` (my own photos of my bikes), is
+  added later with the same rules. It never changes train/val, and each
+  final model is evaluated once on it by the same `src/evaluate.py`.
+- Limitation for the report: test comes from the same web sources as
+  train/val, so it measures generalization to new photographers and bikes,
+  not to a different capture setup.
+- Size (TA feedback): at least 30 images per class (240+ total), all
+  `installed`. Diversity matters more than count: many distinct
+  photographers per class, and no single photographer (`part_id`)
+  supplies more than about a third of a class.
+- `src/split.py` checks these minimums from manifest counts only (images
+  and distinct bikes/parts per class), without opening any test image.
 - `data/test/` is used exactly once per model, by `src/evaluate.py`, in the
   final evaluation phase. It is never used for training, tuning,
   hyperparameter search, early stopping, threshold choice, or model
@@ -63,28 +101,42 @@ Baseline (Model 1): HOG features + SVM
 - Fixed grayscale resize (default 128x128). Standardize features.
 - Grid search C, gamma, and HOG cell size on validation.
 
-Proposed (Model 2): transfer learning with a pretrained CNN
+Middle point (Model 2): linear probe on frozen pretrained features (TA feedback)
+- Same backbone and ImageNet weights as Model 3, used only as a fixed
+  feature extractor: resize + center crop, ImageNet normalization, take
+  the pooled penultimate-layer vector. No augmentation, no fine-tuning.
+- Features are extracted once per image and cached in `results/`.
+- Classifier: scikit-learn `LogisticRegression` (multinomial, L2) on
+  standardized features. Grid search C on validation.
+- This isolates what the pretrained representation alone gives, so the
+  report can separate "better features" (Model 1 vs 2) from "adapting the
+  features to bikes" (Model 2 vs 3).
+
+Proposed (Model 3): fine-tuned pretrained CNN
 - PyTorch + torchvision. Default MobileNetV3-Small or ResNet-18 with
-  ImageNet weights.
-- Stage A: frozen backbone, train the classifier head.
+  ImageNet weights (same backbone as Model 2).
+- Stage A: frozen backbone, train the classifier head (warm start).
 - Stage B: fine-tune the last blocks with a lower learning rate.
 - Standard augmentation on train only (random resized crop, flip,
   color jitter). No augmentation on val or test.
+- Early stopping and epoch choice use val only.
 
 Fair comparison
-- Both models use the identical manifest and splits.
-- Both get a comparable, documented tuning budget on validation.
+- All three models use the identical manifest and splits.
+- Each gets a comparable, documented tuning budget on validation.
 - Report the exact configuration used for every reported number.
 
 ## Evaluation (src/evaluate.py)
 
-Shared by both models, so every metric is computed the same way:
+Shared by all three models, so every metric is computed the same way:
 - Accuracy and macro-averaged F1
 - Per-class precision, recall, F1
 - Confusion matrix (counts and row-normalized)
 - Inference time per image (CPU, batch size 1, median over runs)
-- Bootstrap 95% confidence intervals for accuracy and macro-F1
-- McNemar's test on paired test-set predictions (baseline vs CNN)
+- Bootstrap 95% confidence intervals for accuracy and macro-F1,
+  resampling by `part_id` (photos of one part are not independent)
+- McNemar's test on paired test-set predictions for each pair of models
+  (1 vs 2, 2 vs 3, 1 vs 3), with Holm correction for the three tests
 - Save misclassified test images grouped by (true, predicted) pair for
   error analysis
 
@@ -111,8 +163,9 @@ cyclescan/
   src/
     split.py              grouped splits + duplicate check
     dataset.py            loading and transforms
-    baseline_hog_svm.py
-    cnn_transfer.py
+    baseline_hog_svm.py   Model 1
+    linear_probe.py       Model 2 (frozen features + logistic regression)
+    cnn_transfer.py       Model 3
     evaluate.py           shared metrics + statistics
     error_analysis.py
   notebooks/              exploration only, no reported results
@@ -134,7 +187,8 @@ cyclescan/
 ## Milestones
 
 1. Data collection, labeling, manifest, grouped splits, duplicate check (by Nov 20)
-2. HOG+SVM baseline and CNN transfer model, tuned on validation (by Nov 30)
+2. HOG+SVM baseline, frozen-feature linear probe, and fine-tuned CNN,
+   tuned on validation (by Nov 30)
 3. Final test evaluation, statistics, error analysis (by Dec 6)
 4. Report and 5 to 6 minute video (by Dec 13)
 

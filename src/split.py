@@ -1,10 +1,20 @@
 """Grouped train/val/test splits and the cross-split near-duplicate check.
 
 Rules (from CLAUDE.md):
-- Test = Quan's own photos of the bikes listed in `test_bike_ids` in the
-  config. It is chosen by bike, never sampled at random.
+- Test (test_source: web, the current setting): whole photographer groups
+  of installed web photos, drawn at random with a fixed seed until every
+  class has `test_images_per_class` images. Only labels, contexts and group
+  sizes are used; no image is opened for this choice. Groups with any
+  isolated photo, or too many photos of one class, are not eligible.
+- Test (test_source: own): Quan's own photos of the bikes in `test_bike_ids`.
 - Train/val = every other labeled image, split by StratifiedGroupKFold
-  grouped on bike_id, with a fixed seed.
+  grouped on bike_id, with a fixed seed. Groups that share a part_id (a part
+  moved between bikes) or a near-duplicate image are merged first.
+- Val is drawn from groups that contain installed photos (the test set is
+  installed parts); isolated-only groups always go to train.
+- Reports the installed share per class and split, and checks the test-set
+  minimums (images, bikes, parts per class; max share of one part) from
+  manifest counts only, without opening any test image.
 - `ambiguous` and unlabeled images are excluded from all splits.
 - Near-duplicate images (perceptual hash) are merged into one group before
   splitting, so they always land in the same split. After splitting, a
@@ -114,10 +124,15 @@ class UnionFind:
 
 
 def build_groups(df: pd.DataFrame, dup_pairs: list[tuple[str, str, int]]) -> pd.Series:
-    """Group id per row: bike_id, merged across near-duplicate images."""
+    """Group id per row: bike_id, merged across shared part_ids and near-duplicate images."""
     uf = UnionFind()
     for b in df["bike_id"]:
         uf.find(b)
+    if "part_id" in df:
+        for _, bikes in df[df["part_id"] != ""].groupby("part_id")["bike_id"]:
+            first = bikes.iloc[0]
+            for b in bikes.iloc[1:]:
+                uf.union(first, b)
     bike_of = dict(zip(df["image_path"], df["bike_id"]))
     for a, b, _ in dup_pairs:
         if a in bike_of and b in bike_of:
@@ -159,13 +174,78 @@ def assign_splits(df: pd.DataFrame, groups: pd.Series, test_bike_ids: list[str],
     if pool.sum() == 0:
         return split
     n_splits = max(2, round(1 / val_fraction))
-    y = df.loc[pool, "label"].to_numpy()
-    g = groups[pool].to_numpy()
+
+    # Val candidates: groups with at least one installed photo. Isolated-only
+    # groups go straight to train. Val is then 1/n_splits of the installed
+    # pool, so the absolute val size depends on how many installed groups exist.
+    candidate = pool.copy()
+    if "context" in df:
+        installed_groups = set(groups[pool & (df["context"] == "installed")])
+        has_installed = groups.isin(installed_groups)
+        if len(installed_groups) >= n_splits:
+            candidate = pool & has_installed
+    split[pool & ~candidate] = "train"
+
+    y = df.loc[candidate, "label"].to_numpy()
+    g = groups[candidate].to_numpy()
     if len(set(g)) < n_splits:
         raise SystemExit(f"only {len(set(g))} groups in train/val; need at least {n_splits}")
     val_mask = choose_val_fold(y, g, n_splits, seed)
-    split[pool] = np.where(val_mask, "val", "train")
+    split[candidate] = np.where(val_mask, "val", "train")
     return split
+
+
+def cap_isolated_in_train(df: pd.DataFrame, split: pd.Series, min_share: float, seed: int) -> pd.Series:
+    """Hold out random isolated train photos until each class's train set is >= min_share installed.
+
+    TA feedback: train must be mostly installed photos. Web sources give many
+    product-style (isolated) shots of some parts, so for those classes a
+    seeded random subset of the isolated train photos is left out of every
+    split (split ""). Installed photos, val and test are never touched, and
+    dropping images cannot create leakage.
+    """
+    split = split.copy()
+    rng = np.random.default_rng(seed)
+    for cls in CLASSES:
+        in_train = (split == "train") & (df["label"] == cls)
+        n_inst = int((in_train & (df["context"] == "installed")).sum())
+        iso_idx = df.index[in_train & (df["context"] == "isolated")]
+        max_iso = int(np.floor(n_inst * (1 - min_share) / min_share))
+        if len(iso_idx) > max_iso:
+            drop = rng.choice(np.array(sorted(iso_idx)), size=len(iso_idx) - max_iso, replace=False)
+            split[drop] = ""
+    return split
+
+
+def select_web_test_groups(df: pd.DataFrame, groups: pd.Series, cfg: dict, seed: int) -> list[str]:
+    """Pick whole groups for the web test set.
+
+    Eligible: web groups whose labeled photos are all installed and whose
+    per-class count is at most max_part_share * target (so no photographer
+    dominates a class). Groups are shuffled with the seed and taken while
+    they add a class that is still below target; groups that only add
+    classes already at target are skipped.
+    """
+    target: int = cfg["test_images_per_class"]
+    cap = int(cfg["test_minimums"]["max_part_share"] * target)
+    d = df.assign(group=groups.values)
+    stats = d.groupby("group").agg(
+        web=("source", lambda s: bool((s != "own").all())),
+        all_installed=("context", lambda s: bool((s == "installed").all())),
+    )
+    counts = d.groupby(["group", "label"]).size().unstack(fill_value=0).reindex(columns=CLASSES, fill_value=0)
+    eligible = stats.index[stats["web"] & stats["all_installed"] & (counts.max(axis=1) <= cap)]
+    order = np.random.default_rng(seed).permutation(sorted(eligible))
+    have = pd.Series(0, index=CLASSES)
+    chosen: list[str] = []
+    for g in order:
+        c = counts.loc[g]
+        if ((c > 0) & (have < target)).any():
+            chosen.append(g)
+            have += c
+        if (have >= target).all():
+            break
+    return chosen
 
 
 # ---------------------------------------------------------------- checks
@@ -182,14 +262,21 @@ def cross_split_duplicates(df: pd.DataFrame, dup_pairs: list[tuple[str, str, int
 
 
 def split_summary(df: pd.DataFrame) -> dict:
-    """Per-class counts for train/val. Test: total only (it is frozen)."""
+    """Per-class counts and installed share for train/val. Test: total only."""
     summary: dict = {}
     for s in ["train", "val"]:
         part = df[df["split"] == s]
+        inst = part[part["context"] == "installed"]
+        per_class = {c: int((part["label"] == c).sum()) for c in CLASSES}
+        inst_class = {c: int((inst["label"] == c).sum()) for c in CLASSES}
         summary[s] = {
             "images": int(len(part)),
             "groups": int(part["bike_id"].nunique()),
-            "per_class": {c: int((part["label"] == c).sum()) for c in CLASSES},
+            "per_class": per_class,
+            "installed_per_class": inst_class,
+            "installed_share_per_class": {
+                c: round(inst_class[c] / per_class[c], 3) if per_class[c] else None for c in CLASSES
+            },
         }
     summary["test"] = {"images": int((df["split"] == "test").sum())}
     summary["excluded"] = {
@@ -197,6 +284,53 @@ def split_summary(df: pd.DataFrame) -> dict:
         "unlabeled": int((df["label"] == "").sum()),
     }
     return summary
+
+
+def check_installed_share(summary: dict, min_share: float) -> list[str]:
+    """Classes whose train installed share is below the target."""
+    return [
+        f"train {c}: installed share {v:.0%} < {min_share:.0%}"
+        for c, v in summary["train"]["installed_share_per_class"].items()
+        if v is not None and v < min_share
+    ]
+
+
+def check_test_set(df: pd.DataFrame, test_mask: pd.Series, mins: dict) -> tuple[dict, list[str]]:
+    """Check the frozen test set's minimums from manifest columns only.
+
+    Uses label, bike_id, part_id, and context counts. Never opens, lists, or
+    prints a test image path.
+    """
+    t = df[test_mask & df["label"].isin(CLASSES)]
+    report: dict = {
+        "images": int(len(t)),
+        "bikes": int(t["bike_id"].nunique()),
+        "non_installed": int((t["context"] != "installed").sum()),
+        "per_class": {},
+    }
+    fails: list[str] = []
+    if report["bikes"] < mins["bikes"]:
+        fails.append(f"test bikes: {report['bikes']} < {mins['bikes']}")
+    if report["non_installed"]:
+        fails.append(f"test has {report['non_installed']} images not marked installed")
+    for c in CLASSES:
+        tc = t[t["label"] == c]
+        n = len(tc)
+        top_share = float(tc["part_id"].value_counts().iloc[0] / n) if n else 0.0
+        row = {
+            "images": int(n),
+            "bikes": int(tc["bike_id"].nunique()),
+            "parts": int(tc["part_id"].nunique()),
+            "max_part_share": round(top_share, 3),
+        }
+        report["per_class"][c] = row
+        if n < mins["images_per_class"]:
+            fails.append(f"test {c}: {n} images < {mins['images_per_class']}")
+        if row["parts"] < mins["parts_per_class"]:
+            fails.append(f"test {c}: {row['parts']} distinct parts < {mins['parts_per_class']}")
+        if n and top_share > mins["max_part_share"]:
+            fails.append(f"test {c}: one part supplies {top_share:.0%} > {mins['max_part_share']:.0%}")
+    return report, fails
 
 
 # ---------------------------------------------------------------- folders
@@ -259,19 +393,21 @@ def main() -> None:
 
     if args.check_only:
         cross = run_check(df, threshold, run_dir)
-        write_json(split_summary(df), run_dir / "split_summary.json")
+        report_and_save(df, split_summary(df), cfg, run_dir)
         if len(cross):
             raise SystemExit(f"BUG: {len(cross)} near-duplicate pairs cross splits; see {run_dir}/cross_split_duplicates.csv")
-        print(f"OK, no cross-split duplicates. Results in {run_dir.relative_to(ROOT)}")
+        print("OK, no cross-split duplicates.")
         return
 
-    if not test_bike_ids:
-        raise SystemExit("set test_bike_ids in the config (your own test bikes) before splitting")
-    unknown = set(test_bike_ids) - set(df["bike_id"])
-    if unknown:
-        raise SystemExit(f"test_bike_ids not in manifest: {sorted(unknown)}")
-    if (df.loc[df["bike_id"].isin(test_bike_ids), "source"] != "own").any():
-        raise SystemExit("test bikes must be your own photos (source=own)")
+    test_source: str = cfg.get("test_source", "own")
+    if test_source == "own":
+        if not test_bike_ids:
+            raise SystemExit("set test_bike_ids in the config (your own test bikes) before splitting")
+        unknown = set(test_bike_ids) - set(df["bike_id"])
+        if unknown:
+            raise SystemExit(f"test_bike_ids not in manifest: {sorted(unknown)}")
+        if (df.loc[df["bike_id"].isin(test_bike_ids), "source"] != "own").any():
+            raise SystemExit("test bikes must be your own photos (source=own)")
     if (df["split"] != "").any() and not args.force:
         raise SystemExit("manifest already has splits; rerun with --force only after Quan approves re-splitting")
 
@@ -280,6 +416,10 @@ def main() -> None:
     hashes = compute_phashes(list(usable["image_path"]))
     pairs = near_duplicate_pairs(hashes, threshold)
     groups = build_groups(usable, pairs)
+    if test_source == "web":
+        test_groups = set(select_web_test_groups(usable, groups, cfg, seed))
+        test_bike_ids = sorted(set(usable.loc[groups.isin(test_groups), "bike_id"]))
+        print(f"web test: {len(test_groups)} photographer groups drawn")
 
     # A test image that near-duplicates a non-test image is a leak we can't fix by grouping.
     test_paths = set(usable.loc[usable["bike_id"].isin(test_bike_ids), "image_path"])
@@ -289,7 +429,14 @@ def main() -> None:
         raise SystemExit(f"BUG: {len(leaks)} test images near-duplicate train/val images; see {run_dir}/test_leaks.csv")
 
     df["split"] = ""
-    df.loc[usable.index, "split"] = assign_splits(usable, groups, test_bike_ids, cfg["val_fraction"], seed)
+    split = assign_splits(usable, groups, test_bike_ids, cfg["val_fraction"], seed)
+    if cfg.get("cap_isolated_in_train", False):
+        capped = cap_isolated_in_train(usable, split, cfg["min_installed_share"], seed)
+        held_out = usable.loc[(split != "") & (capped == ""), ["image_path", "label", "context"]]
+        held_out.to_csv(run_dir / "isolated_held_out.csv", index=False)
+        print(f"held out {len(held_out)} isolated train photos to keep train >= {cfg['min_installed_share']:.0%} installed")
+        split = capped
+    df.loc[usable.index, "split"] = split
 
     # Independent post-split check over every assigned image.
     cross = run_check(df, threshold, run_dir)
@@ -304,16 +451,36 @@ def main() -> None:
 
     summary = split_summary(df)
     summary["seed"] = seed
-    summary["merged_duplicate_groups"] = int(usable["bike_id"].nunique() - groups.nunique())
+    summary["merged_groups"] = int(usable["bike_id"].nunique() - groups.nunique())
+    report_and_save(df, summary, cfg, run_dir)
+
+
+def report_and_save(df: pd.DataFrame, summary: dict, cfg: dict, run_dir: Path) -> None:
+    """Print train/val tables, installed-share and test-minimum checks; save JSON."""
+    warnings = check_installed_share(summary, cfg.get("min_installed_share", 0.6))
+    test_report, test_fails = check_test_set(df, df["split"] == "test", cfg["test_minimums"])
+    summary["test"] = test_report
+    summary["warnings"] = warnings
+    summary["test_minimum_failures"] = test_fails
     write_json(summary, run_dir / "split_summary.json")
 
-    print(f"train: {summary['train']['images']} images, {summary['train']['groups']} groups")
-    print(f"val:   {summary['val']['images']} images, {summary['val']['groups']} groups")
-    print(f"test:  {summary['test']['images']} images (frozen, details hidden)")
-    print(f"{'class':<16}{'train':>7}{'val':>7}")
+    tr, va = summary["train"], summary["val"]
+    print(f"train: {tr['images']} images, {tr['groups']} groups")
+    print(f"val:   {va['images']} images, {va['groups']} groups")
+    print(f"{'class':<16}{'train':>7}{'inst%':>7}{'val':>7}{'val_inst':>9}")
     for c in CLASSES:
-        print(f"{c:<16}{summary['train']['per_class'][c]:>7}{summary['val']['per_class'][c]:>7}")
+        share = tr["installed_share_per_class"][c]
+        share_s = f"{share:.0%}" if share is not None else "-"
+        print(f"{c:<16}{tr['per_class'][c]:>7}{share_s:>7}{va['per_class'][c]:>7}{va['installed_per_class'][c]:>9}")
+    print(f"test: {test_report['images']} images, {test_report['bikes']} bikes (counts only, frozen)")
+    print(f"{'class':<16}{'images':>7}{'bikes':>7}{'parts':>7}{'max_part':>9}")
+    for c, r in test_report["per_class"].items():
+        print(f"{c:<16}{r['images']:>7}{r['bikes']:>7}{r['parts']:>7}{r['max_part_share']:>9.0%}")
     print(f"excluded: {summary['excluded']}")
+    for w in warnings:
+        print(f"WARNING: {w}")
+    for f in test_fails:
+        print(f"TEST MINIMUM NOT MET: {f}")
     print(f"results in {run_dir.relative_to(ROOT)}")
 
 

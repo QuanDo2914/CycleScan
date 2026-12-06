@@ -9,7 +9,11 @@ The rules for data, splits, and the frozen test set are in [CLAUDE.md](CLAUDE.md
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-python -m unittest discover tests     # should print OK
+python -m pytest tests                # should pass
+
+# ImageNet weights for ResNet-18 download on first use. On python.org builds of
+# Python on macOS, point SSL at certifi if the download fails with CERTIFICATE_VERIFY_FAILED:
+SSL_CERT_FILE=$(python -m certifi) python -c "from src.cnn_transfer import pretrained_backbone; pretrained_backbone()"
 
 # Turn on the test-set guard for Claude Code (one time; Claude can't write .claude/ itself)
 mkdir -p .claude && cp tools/claude-guard/settings.json .claude/settings.json
@@ -52,6 +56,30 @@ mkdir -p .claude && cp tools/claude-guard/settings.json .claude/settings.json
      and saves a run summary in `results/<timestamp>_split/`.
    - Rerunning it needs `--force`, because changing splits is a deliberate decision.
    - `python -m src.split --check-only` re-checks the current splits for duplicates.
+
+## Milestone 2: models (tuned on validation only)
+
+```bash
+python -m src.baseline_hog_svm --config configs/hog_svm.yaml       # Model 1: HOG + SVM
+python -m src.linear_probe     --config configs/linear_probe.yaml  # Model 2: frozen ResNet-18 + logistic regression
+python -m src.cnn_transfer     --config configs/cnn_transfer.yaml  # Model 3: fine-tuned ResNet-18
+```
+
+Each run writes `results/<timestamp>_<experiment>/` with the config, grid search table,
+saved model, `val_predictions.csv`, `val_metrics.json` (incl. installed-only subset and
+part-level bootstrap CIs) and `summary.json`.
+
+## Milestone 3: final test evaluation (once per model)
+
+Put the three chosen run folders in `configs/evaluate.yaml`, then:
+
+```bash
+python -m src.evaluate --config configs/evaluate.yaml
+python -m src.error_analysis --eval-dir results/<timestamp>_evaluate_test --sheets
+```
+
+`evaluate.py` is the only code that may load a test split. It records each (run, split)
+pair in `results/test_registry.json` and refuses to evaluate the same pair twice.
 
 ## Layout
 
