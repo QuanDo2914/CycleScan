@@ -217,3 +217,16 @@ class TAFeedbackTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_cap_new_isolated_only_drops_new_rows() -> None:
+    from src.split import cap_new_isolated
+
+    # pedal train: 3 installed, 2 old isolated, 3 new isolated -> max isolated = 2, so all 3 new go
+    ctx = ["installed"] * 3 + ["isolated"] * 5
+    df = pd.DataFrame({"label": ["pedal"] * 8, "context": ctx})
+    split = pd.Series(["train"] * 8)
+    new = pd.Series([False] * 5 + [True] * 3)
+    out = cap_new_isolated(df, split, new, 0.6, seed=0)
+    assert (out[:5] == "train").all()
+    assert (out[5:] == "").all()

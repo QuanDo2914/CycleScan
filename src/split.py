@@ -50,6 +50,7 @@ from src.common import (
     AMBIGUOUS,
     CLASSES,
     DATA_DIR,
+    RESULTS_DIR,
     ROOT,
     SPLITS,
     load_config,
@@ -368,11 +369,101 @@ def run_check(df: pd.DataFrame, threshold: int, run_dir: Path) -> pd.DataFrame:
     return cross
 
 
+def cap_new_isolated(df: pd.DataFrame, split: pd.Series, new: pd.Series, min_share: float, seed: int) -> pd.Series:
+    """Like cap_isolated_in_train, but only NEW isolated train rows may be held out."""
+    split = split.copy()
+    rng = np.random.default_rng(seed)
+    for cls in CLASSES:
+        in_train = (split == "train") & (df["label"] == cls)
+        n_inst = int((in_train & (df["context"] == "installed")).sum())
+        n_iso = int((in_train & (df["context"] == "isolated")).sum())
+        max_iso = int(np.floor(n_inst * (1 - min_share) / min_share))
+        droppable = df.index[in_train & (df["context"] == "isolated") & new]
+        excess = min(n_iso - max_iso, len(droppable))
+        if excess > 0:
+            split[rng.choice(np.array(sorted(droppable)), size=excess, replace=False)] = ""
+    return split
+
+
+def append_new(df: pd.DataFrame, cfg: dict, run_dir: Path) -> pd.DataFrame:
+    """Add labeled rows that have no split yet to train/val. Never moves an existing row.
+
+    - A new row whose group (photographer, merged with pHash near-duplicates)
+      already has rows in train or val joins that split.
+    - A new row whose group touches the frozen test set is EXCLUDED (left
+      without a split): test photographers never appear in train/val.
+    - Brand-new groups are split train/val like the original split (seeded).
+    - New isolated train photos are held out if needed to keep train >= the
+      installed share. Rows held out earlier stay held out.
+    """
+    seed = cfg["seed"]
+    usable = df[df["label"].isin(CLASSES)].copy()
+    held_before = set()
+    for f in sorted(RESULTS_DIR.glob("*_split/isolated_held_out.csv")):
+        held_before |= set(pd.read_csv(f)["image_path"])
+    new = (usable["split"] == "") & ~usable["image_path"].isin(held_before)
+    if not new.any():
+        raise SystemExit("nothing to append: no labeled rows without a split")
+    hashes = compute_phashes(list(usable["image_path"]))
+    pairs = near_duplicate_pairs(hashes, cfg["phash_threshold"])
+    groups = build_groups(usable, pairs)
+
+    old = usable["split"].isin(["train", "val", "test", "test_own"])
+    group_split = usable[old].groupby(groups[old])["split"].agg(lambda s: sorted(set(s)))
+    split = usable["split"].copy()
+    excluded = []
+    for idx in usable.index[new]:
+        g = groups[idx]
+        if g in group_split.index:
+            ss = group_split[g]
+            if "test" in ss or "test_own" in ss:
+                excluded.append(idx)
+            elif len(ss) == 1:
+                split[idx] = ss[0]
+            else:
+                raise SystemExit(f"group {g} already spans {ss}; refusing to guess")
+    fresh = new & ~groups.isin(group_split.index)
+    if fresh.any():
+        sub = usable[fresh]
+        split[fresh] = assign_splits(sub, groups[fresh], [], cfg["val_fraction"], seed)
+    if cfg.get("cap_isolated_in_train", False):
+        before = split.copy()
+        split = cap_new_isolated(usable, split, new, cfg["min_installed_share"], seed)
+        held = usable.loc[(before != "") & (split == ""), ["image_path", "label", "context"]]
+        held.to_csv(run_dir / "isolated_held_out.csv", index=False)
+        print(f"held out {len(held)} new isolated train photos to keep train >= {cfg['min_installed_share']:.0%} installed")
+    usable.loc[excluded, ["image_path", "label", "bike_id"]].to_csv(run_dir / "excluded_test_groups.csv", index=False)
+    print(f"appended: {int((split[new] == 'train').sum())} train, {int((split[new] == 'val').sum())} val; "
+          f"excluded {len(excluded)} rows from test photographers/near-duplicates of test")
+    unchanged = (split[old] == usable.loc[old, "split"]).all()
+    assert unchanged, "an existing split row changed"
+    out = df.copy()
+    out.loc[usable.index, "split"] = split
+    return out
+
+
+def materialize_dev(df: pd.DataFrame) -> None:
+    """Rebuild data/train and data/val links only (test folders are never touched)."""
+    for s in ("train", "val"):
+        out = DATA_DIR / s
+        if out.exists():
+            if any(p.is_file() and not p.is_symlink() for p in out.rglob("*")):
+                raise SystemExit(f"data/{s}/ contains real files, not symlinks; refusing to touch it")
+            shutil.rmtree(out)
+    for row in df[df["split"].isin(["train", "val"])].itertuples():
+        src = ROOT / row.image_path
+        dst = DATA_DIR / row.split / row.label / f"{row.bike_id}__{src.name}"
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        os.symlink(os.path.relpath(src, dst.parent), dst)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--config", default="configs/split.yaml")
     parser.add_argument("--check-only", action="store_true", help="only run the duplicate check on existing splits")
     parser.add_argument("--force", action="store_true", help="overwrite existing splits")
+    parser.add_argument("--append", action="store_true",
+                        help="add newly labeled rows to train/val only; existing splits (incl. test) never change")
     args = parser.parse_args()
 
     cfg = load_config(args.config)
@@ -390,6 +481,19 @@ def main() -> None:
 
     run_dir = make_run_dir("split_check" if args.check_only else "split")
     shutil.copy(args.config, run_dir / "config.yaml")
+
+    if args.append:
+        df = append_new(df, cfg, run_dir)
+        cross = run_check(df, threshold, run_dir)
+        if len(cross):
+            raise SystemExit(f"BUG: {len(cross)} near-duplicate pairs cross splits; see {run_dir}/cross_split_duplicates.csv")
+        problems = validate_manifest(df)
+        if problems:
+            raise SystemExit(f"post-append validation failed: {problems}")
+        save_manifest(df)
+        materialize_dev(df)
+        report_and_save(df, split_summary(df), cfg, run_dir)
+        return
 
     if args.check_only:
         cross = run_check(df, threshold, run_dir)

@@ -37,16 +37,38 @@ def make_sheet(paths: list[str], tile: int, cols: int) -> Image.Image:
     return sheet
 
 
+def drop_test_groups(df: pd.DataFrame, todo: pd.DataFrame, out: Path) -> pd.DataFrame:
+    """Remove rows tied to the frozen test set. Test images are hashed, never shown or listed."""
+    from src.split import compute_phashes, near_duplicate_pairs
+
+    test = df[df["split"] == "test"]
+    same_photographer = todo["bike_id"].isin(set(test["bike_id"]))
+    pairs = near_duplicate_pairs(compute_phashes(list(todo["image_path"]) + list(test["image_path"])), 6)
+    test_paths = set(test["image_path"])
+    near = {a if b in test_paths else b for a, b, _ in pairs if (a in test_paths) != (b in test_paths)}
+    drop = same_photographer | todo["image_path"].isin(near)
+    out.mkdir(parents=True, exist_ok=True)
+    todo.loc[drop, ["image_path", "bike_id"]].to_csv(out / "skipped_test_groups.csv", index=False)
+    print(f"skipped {int(drop.sum())} images tied to the test set ({int(same_photographer.sum())} same photographer, "
+          f"{int((drop & ~same_photographer).sum())} near-duplicates)")
+    return todo[~drop].reset_index(drop=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--per-sheet", type=int, default=20)
     ap.add_argument("--tile", type=int, default=256)
     ap.add_argument("--cols", type=int, default=5)
+    ap.add_argument("--skip-test-groups", action="store_true",
+                    help="leave off images from test photographers or near-duplicates of test images "
+                         "(they can never be used, and labeling them would mean looking at test-like images)")
     args = ap.parse_args()
 
     df = load_manifest()
     todo = df[(df["split"] == "") & (df["label"] == "")].reset_index(drop=True)
+    if args.skip_test_groups:
+        todo = drop_test_groups(df, todo, Path(args.out))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     index = []

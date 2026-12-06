@@ -1,0 +1,6 @@
+# Model 2 v2: same frozen ResNet-18 features and C grid as v1 (10 values), selected by
+# 5-fold grouped CV over train + val (installed-only OOF macro-F1), then refit on train + val.
+experiment: linear_probe_v2
+seed: 441
+cv_folds: 5
+C: [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 3.0]

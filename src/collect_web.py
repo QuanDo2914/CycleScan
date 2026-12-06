@@ -117,9 +117,7 @@ def search_commons(session: requests.Session, query: str, limit: int, width: int
             "iiprop": "url|mime|extmetadata",
             "iiurlwidth": width,
         }
-        resp = session.get(COMMONS_API, params=params, timeout=30)
-        resp.raise_for_status()
-        data = resp.json()
+        data = commons_get(session, params)
         batch = parse_commons(data)
         yield from batch
         seen += params["gsrlimit"]

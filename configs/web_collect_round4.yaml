@@ -1,0 +1,24 @@
+# Round 4 (Dec 6, approved improvement plan): more INSTALLED train/val photos for the
+# weakest classes (pedal, brake_caliper, brake_rotor, cassette, crankset), mostly from
+# curated Wikimedia Commons categories. New photos only ever go to train/val
+# (src/split.py --append); photographers already in the frozen test set are excluded.
+use_wikimedia: true
+use_openverse: true   # only for the plain keyword queries below
+per_query_limit: 400
+category_depth: 1
+download_width: 1280
+allowed_licenses: [cc0, pdm, by, by-sa, by-nc, by-nc-sa]
+
+max_images_per_class:
+  pedal: 500
+  brake_caliper: 500
+  brake_rotor: 300
+  cassette: 300
+  crankset: 300
+
+queries:
+  pedal: ["Category:Clipless pedals", "Category:Bicycle clipless pedals", "Category:SPD clipless pedals", "Category:SPD-SL clipless pedals", "Category:LOOK clipless pedals", "Category:TIME clipless pedals", "Category:Shimano clipless pedals", "Category:Speedplay", "pedal crank bike closeup", "bike pedal shoe", "cycling pedal"]
+  brake_caliper: ["Category:Bicycle rim brakes", "Category:Side pull brakes", "Category:Cantilever brakes", "Category:Linear pull brakes", "Category:U-brakes", "Category:Hydraulic bicycle brakes", "Category:Bicycle brakes", "brake caliper road bike closeup", "campagnolo brake", "shimano brake caliper"]
+  brake_rotor: ["Category:Brake disks", "Category:Disk brakes", "disc brake rotor closeup", "bike disc rotor"]
+  cassette: ["Category:Bicycle derailleur gears", "Category:Bicycle sprockets", "Category:Bicycle wheels", "bike cassette closeup", "cassette sprocket bike"]
+  crankset: ["Category:Bicycle cranksets", "Category:Bicycle cranks", "Category:Bicycle chainrings", "Category:Shimano cranks", "Category:Non-circular bicycle chainrings"]

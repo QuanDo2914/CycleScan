@@ -1,0 +1,11 @@
+# Round 5 (Dec 6): pedal is the weakest class after round 4 (only 3 new installed pedals);
+# targeted Openverse keyword queries for installed pedals. train/val only (split.py --append).
+use_wikimedia: false
+use_openverse: true
+per_query_limit: 200
+download_width: 1280
+allowed_licenses: [cc0, pdm, by, by-sa, by-nc, by-nc-sa]
+max_images_per_class:
+  pedal: 400
+queries:
+  pedal: ["bmx pedals", "mountain bike pedals", "road bike pedals", "old bicycle pedal", "rusty bike pedal", "bicycle pedal reflector", "pedal close up", "clipless", "spd", "shimano pedals", "crankbrothers", "flat pedal"]

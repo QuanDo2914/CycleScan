@@ -81,12 +81,35 @@ python -m src.error_analysis --eval-dir results/<timestamp>_evaluate_test --shee
 `evaluate.py` is the only code that may load a test split. It records each (run, split)
 pair in `results/test_registry.json` and refuses to evaluate the same pair twice.
 
+## v2: more training data and cross-validated model selection
+
+The web test set was used once (above), so improvements are chosen without it:
+
+```bash
+# 1. More train/val photos (rounds 4-5). Label sheets leave out test photographers unseen.
+python -m src.collect_web --config configs/web_collect_round4.yaml --classes pedal brake_caliper brake_rotor cassette crankset
+python tools/contact_sheets.py --out <dir> --skip-test-groups
+# 2. Add the newly labeled photos to train/val only; no existing split (incl. test) changes
+python -m src.split --config configs/split.yaml --append
+# 3. 5-fold grouped CV over train+val (installed-only out-of-fold macro-F1), refit on train+val
+python -m src.baseline_hog_svm --config configs/hog_svm_v2.yaml
+python -m src.linear_probe     --config configs/linear_probe_v2.yaml
+python -m src.cnn_transfer     --config configs/cnn_transfer_v2.yaml
+```
+
+The v2 models are evaluated once on `test_own` (your own photos):
+
+```bash
+python -m src.add_test_own --config configs/split.yaml     # freeze test_own (checks leaks + minimums)
+python -m src.evaluate --config configs/evaluate_own.yaml
+```
+
 ## Layout
 
 ```
 configs/   one YAML per experiment
 data/      raw/ (originals, never modified), manifest.csv, train/ val/ test/ (generated symlinks)
-src/       common.py, build_manifest.py, collect_web.py, split.py (models arrive in Milestone 2)
+src/       common.py, build_manifest.py, collect_web.py, split.py, cv.py, dataset.py, the three model scripts, evaluate.py, metrics.py, error_analysis.py, make_report.py, add_test_own.py
 tests/     unit tests
 results/   one folder per run: config + metrics + figures
 tools/claude-guard/   hook that keeps Claude out of the frozen test set (enabled via .claude/settings.json)

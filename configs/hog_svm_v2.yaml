@@ -1,0 +1,15 @@
+# Model 1 v2: same HOG + SVM grid as v1 (26 configs), but selected by 5-fold grouped CV
+# over train + val (out-of-fold macro-F1 on installed photos), then refit on train + val.
+experiment: hog_svm_v2
+seed: 441
+cv_folds: 5
+image_size: 128
+orientations: 9
+cells_per_block: 2
+cell_sizes: [8, 16]
+kernels:
+  linear:
+    C: [0.001, 0.01, 0.1, 1.0]
+  rbf:
+    C: [1.0, 10.0, 100.0]
+    gamma_multipliers: [0.3, 1.0, 3.0]

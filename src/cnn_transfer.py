@@ -10,6 +10,16 @@ The grid (learning rate x unfrozen blocks x augmentation on/off) is in the
 config; every configuration is trained from the same seed, and the one with
 the best val macro-F1 is saved.
 
+If the config sets `cv_folds` (v2 experiments), selection instead uses
+grouped k-fold cross-validation over train + val (src/cv.py). Every grid point
+is trained on each fold for a fixed schedule (stage A, then stage B with a
+cosine schedule over `max_epochs`), and its held-out fold is predicted after
+every stage-B epoch. The (configuration, number of stage-B epochs) with the
+best out-of-fold macro-F1 on installed photos (3-epoch moving average, to
+avoid picking a lucky epoch) is then retrained on all of train + val with the
+same schedule, stopped at that epoch. v2 grid options: label smoothing and
+class-balanced sampling (instead of a class-weighted loss).
+
 Also provides the backbone and eval transform shared with Model 2.
 
 Usage:
@@ -65,11 +75,11 @@ def eval_transform() -> transforms.Compose:
     ])
 
 
-def train_transform(augment: bool) -> transforms.Compose:
+def train_transform(augment: bool, min_scale: float = 0.5) -> transforms.Compose:
     if not augment:
         return eval_transform()
     return transforms.Compose([
-        transforms.RandomResizedCrop(224, scale=(0.5, 1.0)),
+        transforms.RandomResizedCrop(224, scale=(min_scale, 1.0)),
         transforms.RandomHorizontalFlip(),
         transforms.ColorJitter(0.3, 0.3, 0.3, 0.05),
         transforms.ToTensor(),
@@ -223,6 +233,103 @@ class CnnPredictor:
         return p.argmax(axis=1), p
 
 
+def fit_fixed(cfg: dict, g: dict, images: list, y: np.ndarray, dev: torch.device, epochs_b: int,
+              on_epoch=None) -> Classifier:
+    """Stage A then `epochs_b` stage-B epochs (cosine over max_epochs), no early stopping.
+
+    on_epoch(epoch, model) is called after every stage-B epoch (used to score
+    the held-out fold in CV). Nothing here looks at held-out data.
+    """
+    seed_torch(cfg["seed"])
+    gen = torch.Generator().manual_seed(cfg["seed"])
+    ds = ImageDataset(images, y, train_transform(True, cfg.get("rrc_min_scale", 0.5)))
+    if g["sampler"] == "balanced":
+        w = class_weights(y)[y]
+        sampler = torch.utils.data.WeightedRandomSampler(torch.tensor(w, dtype=torch.double), len(y), replacement=True, generator=gen)
+        loader = DataLoader(ds, batch_size=cfg["batch_size"], sampler=sampler, num_workers=0)
+        loss_fn = nn.CrossEntropyLoss(label_smoothing=g["label_smoothing"])
+    else:
+        loader = DataLoader(ds, batch_size=cfg["batch_size"], shuffle=True, generator=gen, num_workers=0)
+        weights = torch.tensor(class_weights(y), dtype=torch.float32, device=dev)
+        loss_fn = nn.CrossEntropyLoss(weight=weights, label_smoothing=g["label_smoothing"])
+
+    model = Classifier().to(dev)
+    set_trainable(model, 0)
+    opt = torch.optim.AdamW(model.head.parameters(), lr=cfg["stage_a"]["lr"], weight_decay=cfg["weight_decay"])
+    for _ in range(cfg["stage_a"]["epochs"]):
+        run_epoch(model, loader, opt, loss_fn, dev)
+
+    set_trainable(model, g["unfreeze_blocks"])
+    opt = torch.optim.AdamW([
+        {"params": [p for p in model.backbone.parameters() if p.requires_grad], "lr": g["lr_b"]},
+        {"params": model.head.parameters(), "lr": g["lr_b"] * cfg["stage_b"]["head_lr_mult"]},
+    ], weight_decay=cfg["weight_decay"])
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=cfg["stage_b"]["max_epochs"])
+    for ep in range(epochs_b):
+        run_epoch(model, loader, opt, loss_fn, dev)
+        sched.step()
+        if on_epoch is not None:
+            on_epoch(ep + 1, model)
+    return model
+
+
+def main_cv(cfg: dict, run_dir: Path, dev: torch.device) -> None:
+    from src.cv import check_folds, load_dev, make_folds, oof_scores
+
+    seed, k, max_b = cfg["seed"], cfg["cv_folds"], cfg["stage_b"]["max_epochs"]
+    data = load_dev()
+    folds = make_folds(data, k, seed)
+    check_folds(data, folds)
+    y = data["y"].to_numpy()
+    t0 = time.time()
+    images = preload(list(data["image_path"]))
+    print(f"device {dev}; dev pool {len(data)} images, {data['group'].nunique()} groups, {k} folds, loaded in {time.time() - t0:.0f}s")
+
+    keys = list(cfg["grid"])
+    grid = [dict(zip(keys, v)) for v in itertools.product(*(cfg["grid"][kk] for kk in keys))]
+    print(f"grid: {len(grid)} configurations x {k} folds")
+    rows, oof_by = [], {}
+    for i, g in enumerate(grid):
+        t = time.time()
+        oof = np.zeros((max_b, len(data), len(CLASSES)), dtype=np.float32)
+        for f in range(k):
+            tr, ho = np.where(folds != f)[0], np.where(folds == f)[0]
+            ho_loader = DataLoader(ImageDataset([images[j] for j in ho], y[ho], eval_transform()), batch_size=64)
+
+            def score(ep: int, model: nn.Module) -> None:
+                oof[ep - 1, ho] = predict_loader(model, ho_loader, dev)
+
+            fit_fixed(cfg, g, [images[j] for j in tr], y[tr], dev, max_b, score)
+        per_epoch = [oof_scores(data, oof[e].argmax(axis=1)) for e in range(max_b)]
+        inst = np.array([p["cv_installed_macro_f1"] for p in per_epoch])
+        smooth = np.convolve(np.pad(inst, 1, mode="edge"), np.ones(3) / 3, mode="valid")
+        for e, p in enumerate(per_epoch):
+            rows.append({**g, "idx": i, "epochs_b": e + 1, **p, "cv_installed_macro_f1_smoothed": float(smooth[e])})
+        e_best = int(np.argmax(smooth))
+        oof_by[i] = oof
+        print(f"[{i + 1}/{len(grid)}] {g} -> best CV installed macro-F1 {smooth[e_best]:.3f} (smoothed) at B{e_best + 1}, "
+              f"raw {inst[e_best]:.3f}; {(time.time() - t) / 60:.1f} min")
+        pd.DataFrame(rows).to_csv(run_dir / "cv_grid_search.csv", index=False)
+
+    table = pd.DataFrame(rows)
+    best = table.sort_values(["cv_installed_macro_f1_smoothed", "cv_macro_f1", "idx", "epochs_b"],
+                             ascending=[False, False, True, True]).iloc[0]
+    i, e = int(best["idx"]), int(best["epochs_b"])
+    g = grid[i]
+    print(f"selected {g} with {e} stage-B epochs; retraining on all {len(data)} dev images")
+    model = fit_fixed(cfg, g, images, y, dev, e)
+    torch.save(model.to("cpu").state_dict(), run_dir / "model.pt")
+    oof_probs = oof_by[i][e - 1]
+    rep = save_split_eval(run_dir, "cv_oof", data, oof_probs.argmax(axis=1), oof_probs, seed)
+    pd.DataFrame({"image_path": data["image_path"], "fold": folds}).to_csv(run_dir / "folds.csv", index=False)
+    write_json({"model": "cnn_transfer", "backbone": BACKBONE,
+                "selection": f"{k}-fold grouped CV on train+val, installed macro-F1 (3-epoch moving average)",
+                "best": {**g, "epochs_b": e}, "n_configs_tried": len(grid), "seed": seed, "device": str(dev), "n_train": len(data),
+                **{kk: float(best[kk]) for kk in ("cv_installed_macro_f1", "cv_installed_macro_f1_smoothed", "cv_installed_accuracy", "cv_macro_f1", "cv_accuracy")}},
+               run_dir / "summary.json")
+    print(f"CV OOF acc {rep['accuracy']:.3f}, macro-F1 {rep['macro_f1']:.3f}. Results in {run_dir}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default="configs/cnn_transfer.yaml")
@@ -233,6 +340,8 @@ def main() -> None:
     dev = device()
     run_dir = make_run_dir(cfg["experiment"])
     shutil.copy(args.config, run_dir / "config.yaml")
+    if cfg.get("cv_folds"):
+        return main_cv(cfg, run_dir, dev)
 
     train, val = load_split("train"), load_split("val")
     t0 = time.time()

@@ -1,0 +1,28 @@
+# Milestone 1: grouped splits. Used by src/split.py.
+seed: 441               # Python + NumPy seed, also the StratifiedGroupKFold seed
+val_fraction: 0.2       # -> 5 folds; one fold becomes val
+phash_threshold: 6      # max Hamming distance (of 64 bits) to call two images near-duplicates
+
+# Where the frozen test set comes from (Dec 6 decision): "web" = held-out
+# photographer groups of installed web photos; "own" = test_bike_ids below.
+test_source: web
+test_images_per_class: 30   # target per class (TA minimum); whole groups are added until every class reaches it
+
+# Only for test_source: own. Your own bikes reserved for the frozen test set. Use the manifest bike_id,
+# i.e. "own_" + the folder name under data/raw/own/. Example:
+#   test_bike_ids: [own_bike1, own_bike2]
+test_bike_ids: []
+
+# TA feedback: train should be mostly installed photos (warning if below).
+min_installed_share: 0.6
+# Web sources have many isolated product shots of pedals, cassettes, cranks.
+# If true, a seeded random subset of isolated TRAIN photos is left out so each
+# class's train set is >= min_installed_share installed (list saved per run).
+cap_isolated_in_train: true
+
+# Frozen test set minimums, checked from manifest counts only.
+test_minimums:
+  bikes: 5                # distinct test bikes overall
+  images_per_class: 30
+  parts_per_class: 3      # distinct physical parts per class
+  max_part_share: 0.34    # no single part supplies more than ~1/3 of a class

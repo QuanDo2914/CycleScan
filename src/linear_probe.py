@@ -5,7 +5,9 @@ crop 224, ImageNet normalization), used only as a fixed feature extractor:
 the 512-d pooled penultimate vector. No augmentation, no fine-tuning.
 Features are extracted once per image and cached in results/features/.
 Classifier: standardized features + multinomial L2 LogisticRegression,
-C tuned on val macro-F1.
+C tuned on val macro-F1. If the config sets `cv_folds` (v2), C is chosen by
+grouped k-fold CV over train + val (installed-only out-of-fold macro-F1, see
+src/cv.py) and the final probe is fit on all of train + val.
 
 Usage:
     python -m src.linear_probe --config configs/linear_probe.yaml
@@ -72,6 +74,41 @@ def build(C: float, seed: int):
     return make_pipeline(StandardScaler(), LogisticRegression(C=C, class_weight="balanced", max_iter=5000, random_state=seed))
 
 
+def main_cv(cfg: dict, run_dir: Path) -> None:
+    """Grouped k-fold CV over train + val for C; refit on all of it."""
+    from src.cv import check_folds, load_dev, make_folds, oof_scores
+
+    seed = cfg["seed"]
+    dev = load_dev()
+    folds = make_folds(dev, cfg["cv_folds"], seed)
+    check_folds(dev, folds)
+    y = dev["y"].to_numpy()
+    X = cached_features("dev", list(dev["image_path"]))
+    print(f"dev pool {X.shape}, {dev['group'].nunique()} groups, {cfg['cv_folds']} folds")
+    rows, oofs = [], {}
+    for i, C in enumerate(cfg["C"]):
+        oof = np.zeros(len(dev), dtype=int)
+        for f in range(cfg["cv_folds"]):
+            tr, ho = folds != f, folds == f
+            oof[ho] = build(C, seed).fit(X[tr], y[tr]).predict(X[ho])
+        sc = oof_scores(dev, oof)
+        rows.append({"idx": i, "C": C, **sc})
+        oofs[i] = oof
+        print(f"[{i + 1}/{len(cfg['C'])}] C={C} -> CV installed macro-F1 {sc['cv_installed_macro_f1']:.3f} (all {sc['cv_macro_f1']:.3f})")
+    table = pd.DataFrame(rows)
+    table.to_csv(run_dir / "cv_grid_search.csv", index=False)
+    best = table.sort_values(["cv_installed_macro_f1", "cv_macro_f1", "idx"], ascending=[False, False, True]).iloc[0]
+    i, C = int(best["idx"]), float(best["C"])
+    joblib.dump(build(C, seed).fit(X, y), run_dir / "model.joblib")
+    rep = save_split_eval(run_dir, "cv_oof", dev, oofs[i], None, seed)
+    pd.DataFrame({"image_path": dev["image_path"], "fold": folds}).to_csv(run_dir / "folds.csv", index=False)
+    write_json({"model": "linear_probe", "backbone": BACKBONE, "selection": f"{cfg['cv_folds']}-fold grouped CV on train+val, installed macro-F1",
+                "best": {"C": C}, "n_configs_tried": len(cfg["C"]), "seed": seed, "n_train": len(dev),
+                **{k: best[k] for k in ("cv_installed_macro_f1", "cv_installed_accuracy", "cv_macro_f1", "cv_accuracy")}},
+               run_dir / "summary.json")
+    print(f"best C={C}: CV installed macro-F1 {best['cv_installed_macro_f1']:.3f}, OOF acc {rep['accuracy']:.3f}. Results in {run_dir}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default="configs/linear_probe.yaml")
@@ -82,6 +119,8 @@ def main() -> None:
     seed_torch(seed)
     run_dir = make_run_dir(cfg["experiment"])
     shutil.copy(args.config, run_dir / "config.yaml")
+    if cfg.get("cv_folds"):
+        return main_cv(cfg, run_dir)
 
     train, val = load_split("train"), load_split("val")
     Xtr = cached_features("train", list(train["image_path"]))
