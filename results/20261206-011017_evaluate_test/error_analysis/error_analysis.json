@@ -1,0 +1,226 @@
+{
+  "cnn_transfer": {
+    "accuracy_by_context": {
+      "installed": 0.8022
+    },
+    "n": 278,
+    "n_wrong": 55,
+    "parts_with_most_errors": {
+      "web_openverse_benjamin-stephan": 2,
+      "web_openverse_hugger-industries": 2,
+      "web_openverse_markus-spiske": 2,
+      "web_openverse_mikkelz": 4,
+      "web_openverse_russteaches": 2,
+      "web_openverse_tom-anderson": 1,
+      "web_openverse_ucffool": 1,
+      "web_openverse_victor-olausson": 1,
+      "web_openverse_yersinia": 1,
+      "web_wikimedia_ralf-roletschek-talk-infos-ber-fahrr-der": 3
+    },
+    "top_confusions": [
+      {
+        "count": 5,
+        "pred": "crankset",
+        "true": "pedal"
+      },
+      {
+        "count": 5,
+        "pred": "handlebar",
+        "true": "pedal"
+      },
+      {
+        "count": 5,
+        "pred": "saddle",
+        "true": "handlebar"
+      },
+      {
+        "count": 5,
+        "pred": "brake_caliper",
+        "true": "brake_rotor"
+      },
+      {
+        "count": 4,
+        "pred": "rear_derailleur",
+        "true": "brake_caliper"
+      },
+      {
+        "count": 3,
+        "pred": "brake_caliper",
+        "true": "pedal"
+      },
+      {
+        "count": 3,
+        "pred": "rear_derailleur",
+        "true": "pedal"
+      },
+      {
+        "count": 3,
+        "pred": "handlebar",
+        "true": "saddle"
+      },
+      {
+        "count": 2,
+        "pred": "rear_derailleur",
+        "true": "cassette"
+      },
+      {
+        "count": 2,
+        "pred": "pedal",
+        "true": "crankset"
+      }
+    ]
+  },
+  "hog_svm": {
+    "accuracy_by_context": {
+      "installed": 0.3525
+    },
+    "n": 278,
+    "n_wrong": 180,
+    "parts_with_most_errors": {
+      "web_openverse_jonathancohen": 4,
+      "web_openverse_jun-seita": 2,
+      "web_openverse_mattj": 4,
+      "web_openverse_mikkelz": 6,
+      "web_openverse_rachel-ford-james": 2,
+      "web_openverse_russteaches": 7,
+      "web_openverse_thomas-rockstar": 4,
+      "web_openverse_yuya-tamai": 6,
+      "web_wikimedia_alextredz": 6,
+      "web_wikimedia_ukexpat": 4
+    },
+    "top_confusions": [
+      {
+        "count": 16,
+        "pred": "handlebar",
+        "true": "saddle"
+      },
+      {
+        "count": 14,
+        "pred": "rear_derailleur",
+        "true": "handlebar"
+      },
+      {
+        "count": 13,
+        "pred": "rear_derailleur",
+        "true": "cassette"
+      },
+      {
+        "count": 9,
+        "pred": "rear_derailleur",
+        "true": "brake_caliper"
+      },
+      {
+        "count": 9,
+        "pred": "crankset",
+        "true": "pedal"
+      },
+      {
+        "count": 9,
+        "pred": "cassette",
+        "true": "brake_rotor"
+      },
+      {
+        "count": 8,
+        "pred": "cassette",
+        "true": "brake_caliper"
+      },
+      {
+        "count": 7,
+        "pred": "rear_derailleur",
+        "true": "pedal"
+      },
+      {
+        "count": 6,
+        "pred": "brake_caliper",
+        "true": "handlebar"
+      },
+      {
+        "count": 6,
+        "pred": "rear_derailleur",
+        "true": "crankset"
+      }
+    ]
+  },
+  "linear_probe": {
+    "accuracy_by_context": {
+      "installed": 0.7734
+    },
+    "n": 278,
+    "n_wrong": 63,
+    "parts_with_most_errors": {
+      "web_openverse_benjamin-stephan": 2,
+      "web_openverse_markus-spiske": 2,
+      "web_openverse_mattj": 2,
+      "web_openverse_mikkelz": 5,
+      "web_openverse_subflux": 2,
+      "web_openverse_thomas-rockstar": 4,
+      "web_openverse_ucffool": 2,
+      "web_wikimedia_alextredz": 2,
+      "web_wikimedia_kaikemmann": 2,
+      "web_wikimedia_ukexpat": 3
+    },
+    "top_confusions": [
+      {
+        "count": 5,
+        "pred": "crankset",
+        "true": "brake_rotor"
+      },
+      {
+        "count": 5,
+        "pred": "brake_caliper",
+        "true": "pedal"
+      },
+      {
+        "count": 4,
+        "pred": "handlebar",
+        "true": "brake_caliper"
+      },
+      {
+        "count": 4,
+        "pred": "rear_derailleur",
+        "true": "brake_caliper"
+      },
+      {
+        "count": 4,
+        "pred": "crankset",
+        "true": "pedal"
+      },
+      {
+        "count": 3,
+        "pred": "handlebar",
+        "true": "saddle"
+      },
+      {
+        "count": 3,
+        "pred": "crankset",
+        "true": "rear_derailleur"
+      },
+      {
+        "count": 3,
+        "pred": "handlebar",
+        "true": "crankset"
+      },
+      {
+        "count": 3,
+        "pred": "brake_caliper",
+        "true": "handlebar"
+      },
+      {
+        "count": 2,
+        "pred": "brake_rotor",
+        "true": "brake_caliper"
+      }
+    ]
+  },
+  "wrong_for_all_models": 30,
+  "wrong_for_all_models_by_class": {
+    "brake_caliper": 6,
+    "brake_rotor": 2,
+    "cassette": 1,
+    "crankset": 4,
+    "handlebar": 1,
+    "pedal": 12,
+    "rear_derailleur": 2,
+    "saddle": 2
+  }
+}

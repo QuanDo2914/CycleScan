@@ -1,0 +1,79 @@
+{
+  "mcnemar_holm": {
+    "hog_svm_vs_cnn_transfer": {
+      "a_right_b_wrong": 12,
+      "a_wrong_b_right": 137,
+      "p_holm": 1.4595544958609378e-27,
+      "p_raw": 4.865181652869792e-28,
+      "p_value": 4.865181652869792e-28,
+      "significant": true
+    },
+    "hog_svm_vs_linear_probe": {
+      "a_right_b_wrong": 17,
+      "a_wrong_b_right": 134,
+      "p_holm": 1.9485460245921707e-23,
+      "p_raw": 9.742730122960853e-24,
+      "p_value": 9.742730122960853e-24,
+      "significant": true
+    },
+    "linear_probe_vs_cnn_transfer": {
+      "a_right_b_wrong": 19,
+      "a_wrong_b_right": 27,
+      "p_holm": 0.3019956131896606,
+      "p_raw": 0.3019956131896606,
+      "p_value": 0.3019956131896606,
+      "significant": false
+    }
+  },
+  "models": {
+    "cnn_transfer": {
+      "accuracy": 0.802158273381295,
+      "accuracy_ci95": [
+        0.7528079522368257,
+        0.8483895405669599
+      ],
+      "macro_f1": 0.7954982001258664,
+      "macro_f1_ci95": [
+        0.7423782241381117,
+        0.8405652207216187
+      ],
+      "median_ms_per_image_cpu": 18.68,
+      "n_misclassified": 55,
+      "run_dir": "results/20261206-010446_cnn_transfer"
+    },
+    "hog_svm": {
+      "accuracy": 0.35251798561151076,
+      "accuracy_ci95": [
+        0.2930357142857143,
+        0.41305308035028415
+      ],
+      "macro_f1": 0.3384866517271898,
+      "macro_f1_ci95": [
+        0.2783491274526113,
+        0.39577949915815686
+      ],
+      "median_ms_per_image_cpu": 4.17,
+      "n_misclassified": 180,
+      "run_dir": "results/20261206-010410_hog_svm"
+    },
+    "linear_probe": {
+      "accuracy": 0.7733812949640287,
+      "accuracy_ci95": [
+        0.7166578014184397,
+        0.8270737083673038
+      ],
+      "macro_f1": 0.7738542241105872,
+      "macro_f1_ci95": [
+        0.7135203139649121,
+        0.8242115947026877
+      ],
+      "median_ms_per_image_cpu": 18.74,
+      "n_misclassified": 63,
+      "run_dir": "results/20261206-010426_linear_probe"
+    }
+  },
+  "n_images": 278,
+  "n_parts": 176,
+  "seed": 441,
+  "split": "test"
+}

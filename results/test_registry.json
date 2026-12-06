@@ -1,0 +1,22 @@
+{
+  "evaluations": [
+    {
+      "eval_dir": "results/20261206-011017_evaluate_test",
+      "model": "hog_svm",
+      "run_dir": "results/20261206-010410_hog_svm",
+      "split": "test"
+    },
+    {
+      "eval_dir": "results/20261206-011017_evaluate_test",
+      "model": "linear_probe",
+      "run_dir": "results/20261206-010426_linear_probe",
+      "split": "test"
+    },
+    {
+      "eval_dir": "results/20261206-011017_evaluate_test",
+      "model": "cnn_transfer",
+      "run_dir": "results/20261206-010446_cnn_transfer",
+      "split": "test"
+    }
+  ]
+}
