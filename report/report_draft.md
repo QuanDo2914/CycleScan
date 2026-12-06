@@ -1,0 +1,199 @@
+# CycleScan: Recognizing Bicycle Components from Photos
+
+Draft report text for the CS 441 final project. Paste it into the official report
+template and edit it in your own words. Every number below is copied from
+`report/results_tables.md`, which `src/make_report.py` builds from the files in `results/`.
+If a run changes, rebuild that file and update the numbers here from it.
+
+---
+
+## 1. Application
+
+**What it does.** CycleScan takes a close-up photo of a part mounted on a bicycle and
+names the main component shown. There are eight classes: cassette, rear derailleur,
+crankset, brake caliper, brake rotor, pedal, saddle and handlebar.
+
+**Who would use it and why.** New riders, people buying a used bike, and people
+asking for help on a forum or at a shop counter often cannot name the part they are
+looking at. "The thing next to the back wheel that clicks" might be the rear
+derailleur or the cassette. A recognizer gives them the correct name. With the name they
+can look up repair guides, order replacement parts, or describe the problem accurately.
+The same recognizer could tag photos in a bike-shop intake app or a second-hand
+marketplace listing. The project covers the machine-learning part only. Brand and model
+identification, multi-part detection and a user interface are out of scope.
+
+## 2. Machine-learning component
+
+**Problem.** The task is single-label, 8-way image classification. Input: one RGB photo
+of a component installed on a bicycle. Other parts may be visible in the frame. Output:
+the class of the primary component, meaning the one that fills most of the frame, is
+in focus and is roughly centered.
+
+**Data collection.** No ready-made ML dataset was used. We collected 4,411 openly
+licensed photos from Wikimedia Commons and Openverse (Flickr) using our own search
+terms and Commons categories. For each photo we recorded the source URL, the creator
+and the license. The licenses are CC BY, CC BY-SA, CC BY-NC(-SA), CC0 and public
+domain. We did not scrape retailer sites.
+
+**Annotation.** Each photo was labeled with one of the 8 classes, `ambiguous` (two
+parts equally prominent, or no clear primary part), or off-topic. Each photo was also
+tagged `installed` (on a bike) or `isolated` (product-style shot). Only clearly labeled
+photos are used: 1,000 images. Ambiguous and off-topic photos (3,301) are excluded from
+every split.
+*[Quan: describe your labeling and review process here. The labels started as assisted
+pre-labels, and uncertain ones were flagged for your review.]*
+
+**Grouping and splits (leakage control).** One photographer's images often show the same
+bike or part from several angles. Splitting at random by image would therefore leak
+near-duplicates between splits and inflate scores. So:
+
+- Every image is grouped by photographer (`web_<provider>_<creator>`), and each group
+  goes into exactly one split.
+- Near-duplicate photos are found with a perceptual hash (pHash, Hamming distance ≤ 6).
+  Groups containing near-duplicates of each other are merged before splitting.
+- **Test set (designed by us, frozen before any training).** Whole photographer groups
+  were drawn at random (seed 441), using installed photos only, until every class had
+  at least 30 images. Within any class, no single photographer supplies more than about
+  a third of the images. Result: 278 test images from 176 photographers, 30 to 50 per
+  class. Test photographers never appear in train or val. The split script stops if any
+  test image has a near-duplicate elsewhere; no such leak was found.
+- **Train and val.** The remaining groups were split with `StratifiedGroupKFold`
+  (about 80/20). The test set contains only installed photos, so train is required to
+  be at least 60% installed for every class. To meet this, some isolated photos were
+  held out of train (110 in total). Val is drawn from groups that have installed photos.
+- Final sizes: 597 train, 125 val, 278 test. A final pHash check found 0 near-duplicate
+  pairs across splits.
+
+**Evaluation design.**
+
+- All tuning, early stopping and model selection used the validation split only. The
+  selection metric was macro-F1.
+- Each model was evaluated **once** on the test set by one shared script, which records
+  each evaluation in a registry and refuses to run a second time.
+- Metrics: accuracy, macro-F1, per-class precision, recall and F1, and confusion
+  matrices.
+- 95% confidence intervals come from a bootstrap that resamples photographer groups
+  rather than single images, because photos from one photographer are not independent.
+- Inference time is measured on CPU with batch size 1 and one thread (median).
+- Significance: exact McNemar tests on paired test predictions for every pair of
+  models, with Holm correction across the three tests.
+
+## 3. Models and design decisions
+
+All three models use the same manifest, splits and selection metric. Each was given a
+documented tuning budget on val.
+
+| Model | Description | Tuning budget on val |
+|---|---|---|
+| **1. HOG + SVM (baseline)** | Grayscale, center square crop, 128×128. HOG features (9 orientations, 2×2 blocks), standardized, then an SVM. | 26 configs: cell size {8, 16} × linear C {0.001 … 1} and RBF C {1, 10, 100} × γ multiplier {0.3, 1, 3} |
+| **2. Linear probe** | ResNet-18 with ImageNet weights, frozen. Resize 256, center crop 224, take the 512-d pooled features. Standardized, then multinomial logistic regression (L2). | 10 values of C, from 1e-4 to 3 |
+| **3. Fine-tuned ResNet-18 (proposed)** | Same backbone and weights. Stage A trains only the new head on a frozen backbone (6 epochs). Stage B fine-tunes the last block(s) at a lower learning rate, with early stopping on val macro-F1 (patience 4, max 20 epochs). Augmentation on train only: random resized crop, horizontal flip, color jitter. | 8 configs: stage-B learning rate {1e-4, 3e-4} × unfrozen blocks {layer4, layer3+4} × augmentation {on, off} |
+
+Model 2 is a middle point between the other two. Comparing Model 1 with Model 2 shows
+the value of better features. Comparing Model 2 with Model 3 shows the value of adapting
+those features to bicycles.
+
+**Effect of the design choices (val macro-F1, from the `grid_search.csv` of each run):**
+
+- **Augmentation** helped in every fine-tuning setting. For example, with lr 3e-4 and
+  layer4 unfrozen, val macro-F1 was 0.853 with augmentation and 0.793 without.
+- **Unfreezing more layers** (layer3 + layer4) did not help on this small training set.
+- **HOG cell size:** 16 px cells were better than 8 px. The best HOG model used a
+  linear kernel.
+
+Selected configurations: HOG cell 16 with linear SVM (C = 0.01). Linear probe C = 0.003.
+CNN with lr_b = 3e-4, layer4 unfrozen, augmentation on.
+
+## 4. Results
+
+### Validation (used for model selection)
+
+| Model | Val accuracy | Val macro-F1 | Val macro-F1, installed photos only |
+|---|---|---|---|
+| HOG + SVM | 0.448 | 0.418 | 0.363 |
+| Linear probe | 0.800 | 0.798 | 0.746 |
+| Fine-tuned ResNet-18 | 0.864 | 0.853 | 0.814 |
+
+### Test (278 installed photos, 176 photographers, evaluated once)
+
+| Model | Accuracy [95% CI] | Macro-F1 [95% CI] | CPU ms/image |
+|---|---|---|---|
+| HOG + SVM | 0.353 [0.293, 0.413] | 0.338 [0.278, 0.396] | 4.17 |
+| Linear probe | 0.773 [0.717, 0.827] | 0.774 [0.714, 0.824] | 18.74 |
+| Fine-tuned ResNet-18 | **0.802** [0.753, 0.848] | **0.795** [0.742, 0.841] | 18.68 |
+
+### Statistical significance (exact McNemar, Holm-corrected)
+
+| Comparison | Holm-corrected p | Significant at α = 0.05 |
+|---|---|---|
+| HOG + SVM vs fine-tuned CNN | 1.46e-27 | yes |
+| HOG + SVM vs linear probe | 1.95e-23 | yes |
+| Linear probe vs fine-tuned CNN | 0.302 | no |
+
+Both models built on pretrained features are far better than the HOG baseline. The
+fine-tuned CNN has the highest accuracy and macro-F1, and its validation score was
+clearly better than the probe's. On the test set, however, its advantage over the
+linear probe is not statistically significant: the two models disagree on only 46
+images (27 favor the CNN, 19 favor the probe). Our conclusion is that most of the gain
+comes from the pretrained representation. Fine-tuning gives a smaller improvement that
+this test set cannot confirm. We choose the fine-tuned CNN as the final model because
+it is best on both val and test at the same inference cost. The linear probe is a
+cheaper alternative that is nearly as accurate.
+
+Per-class test F1 for the fine-tuned CNN ranges from 0.951 (cassette) to 0.553 (pedal).
+Confusion matrices are in `report/figures/`.
+
+### Error analysis
+
+The CNN's most frequent test errors (true class labeled as predicted class) are:
+
+- pedal labeled as crankset or handlebar
+- handlebar labeled as saddle
+- brake rotor labeled as brake caliper
+- brake caliper labeled as rear derailleur
+
+Looking at the misclassified images:
+
+- *Neighboring parts.* A pedal is mounted on the crank arm, and a rotor sits inside the
+  caliper. Close-ups of one part almost always show the other.
+- *Wide shots.* Handlebar photos taken from behind the bike often include the saddle.
+  Some of these are borderline cases for the "primary component" rule.
+- *Weak pedal training data.* Pedal had the fewest installed training photos
+  (40 installed out of 66 in train), and most web pedal photos are isolated product
+  shots.
+
+30 test images were wrong for all three models, and 12 of them are pedals. HOG + SVM
+fails mostly on shape-similar classes, such as saddle vs. handlebar and cassette vs.
+rear derailleur. This suggests that gradient histograms on a 128-px gray image capture
+too little of the part's identity.
+
+### Limitations
+
+- The test set comes from the same web sources as train and val, with different
+  photographers. It therefore measures generalization to new photographers and bikes,
+  not to a different way of taking photos. A second frozen test set, `test_own`, made
+  from our own photos with the same rules, is planned to address this.
+  *[Update when it has been evaluated.]*
+- The validation set is small (125 images; brake_rotor has only 5), so model selection
+  is noisy for some classes.
+- The labels come from one annotator, and the "primary component" rule involves
+  judgment in wide shots.
+
+## 5. Acknowledgements, contributions, code and data
+
+- **Code:** *[GitHub link to the CycleScan repository]*. It covers data collection,
+  manifest, grouped splits, the three models, evaluation and report tables. The README
+  lists the commands to reproduce each result.
+- **Data:** 1,000 labeled, openly licensed photos from Wikimedia Commons and Openverse
+  (Flickr). `data/manifest.csv` lists the source URL, creator and license for every image.
+  Images are not redistributed in the repository; they can be downloaded again from the
+  recorded URLs.
+- **Acknowledgements:**
+  - The photographers on Wikimedia Commons and Flickr, credited per image in the manifest.
+  - PyTorch/torchvision (ImageNet-pretrained ResNet-18), scikit-learn, scikit-image,
+    imagehash.
+  - The CS 441 course staff, for TA feedback on installed training photos, the
+    linear-probe model and test-set size.
+  - *[State your use of AI assistance as the course policy requires. For example, Claude
+    was used for coding and data-pipeline help and for drafting report text.]*
+- **Contributions:** *[Quan Do, sole member: …]*
