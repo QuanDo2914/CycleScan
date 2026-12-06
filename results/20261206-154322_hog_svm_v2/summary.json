@@ -1,0 +1,23 @@
+{
+  "best": {
+    "C": 1.0,
+    "cell": 16,
+    "gamma_multiplier": 1.0,
+    "kernel": "rbf"
+  },
+  "cv_accuracy": 0.4423292273236282,
+  "cv_installed_accuracy": 0.47900466562986005,
+  "cv_installed_macro_f1": 0.4107834522394798,
+  "cv_macro_f1": 0.40271273392537943,
+  "hog": {
+    "block": 2,
+    "cell": 16,
+    "image_size": 128,
+    "orientations": 9
+  },
+  "model": "hog_svm",
+  "n_configs_tried": 26,
+  "n_train": 893,
+  "seed": 441,
+  "selection": "5-fold grouped CV on train+val, installed macro-F1"
+}

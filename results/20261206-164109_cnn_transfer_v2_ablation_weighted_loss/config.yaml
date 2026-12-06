@@ -1,0 +1,21 @@
+# Ablation for Model 3 v2: class-weighted loss (v1 style) instead of balanced sampling, same CV and everything else.
+# Budget: 2 x 2 x 2 = 8 configs x 5 folds, each 6 stage-A + 20 stage-B epochs; the number
+# of stage-B epochs is chosen by CV too (installed-only OOF macro-F1, 3-epoch average).
+# Augmentation is always on (v1 ablation: it helped in all 4 settings).
+experiment: cnn_transfer_v2_ablation_weighted_loss
+seed: 441
+cv_folds: 5
+batch_size: 32
+weight_decay: 0.0001
+rrc_min_scale: 0.35
+stage_a:
+  lr: 0.001
+  epochs: 6
+stage_b:
+  max_epochs: 20
+  head_lr_mult: 10
+grid:
+  lr_b: [0.0001, 0.0003]
+  unfreeze_blocks: [1]
+  label_smoothing: [0.0]
+  sampler: [weighted]

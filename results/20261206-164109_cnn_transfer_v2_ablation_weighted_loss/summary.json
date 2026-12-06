@@ -1,0 +1,21 @@
+{
+  "backbone": "resnet18",
+  "best": {
+    "epochs_b": 17,
+    "label_smoothing": 0.0,
+    "lr_b": 0.0001,
+    "sampler": "weighted",
+    "unfreeze_blocks": 1
+  },
+  "cv_accuracy": 0.851063829787234,
+  "cv_installed_accuracy": 0.8491446345256609,
+  "cv_installed_macro_f1": 0.8270793271094601,
+  "cv_installed_macro_f1_smoothed": 0.8275398521231414,
+  "cv_macro_f1": 0.8397973286468403,
+  "device": "mps",
+  "model": "cnn_transfer",
+  "n_configs_tried": 2,
+  "n_train": 893,
+  "seed": 441,
+  "selection": "5-fold grouped CV on train+val, installed macro-F1 (3-epoch moving average)"
+}

@@ -1,9 +1,12 @@
-# One-time evaluation on test_own (your own photos), after src.add_test_own froze it. Run dirs are the val-selected models.
+# One-time evaluation on test_own (your own photos), after src.add_test_own froze it.
+# Run dirs are the v2 models, selected by 5-fold grouped CV on train+val (never by a test set).
+# The CNN is the weighted-loss variant: same folds as cnn_transfer_v2, higher smoothed
+# installed CV macro-F1 (0.828 vs 0.825), so the pre-set selection rule picks it.
 split: test_own
 seed: 441
 alpha: 0.05
 timing_images: 50
 runs:
-  hog_svm: results/20261206-010410_hog_svm
-  linear_probe: results/20261206-010426_linear_probe
-  cnn_transfer: results/20261206-010446_cnn_transfer
+  hog_svm: results/20261206-154322_hog_svm_v2
+  linear_probe: results/20261206-154435_linear_probe_v2
+  cnn_transfer: results/20261206-164109_cnn_transfer_v2_ablation_weighted_loss

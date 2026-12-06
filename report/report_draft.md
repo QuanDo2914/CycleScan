@@ -167,15 +167,60 @@ fails mostly on shape-similar classes, such as saddle vs. handlebar and cassette
 rear derailleur. This suggests that gradient histograms on a 128-px gray image capture
 too little of the part's identity.
 
+### Improving the models without touching the test set (v2)
+
+The error analysis pointed at two weaknesses: too few installed pedal photos, and a
+validation set too small to choose between configurations reliably. After the test
+evaluation we ran a second, versioned round of experiments (v2) that addresses both.
+**No v2 decision used the web test set**, and v2 scores on that set would not be a
+fair estimate any more, because the error analysis above has already looked at it. The
+v2 models are therefore evaluated only on the separate `test_own` set.
+
+- **More data.** Two more collection rounds from Wikimedia Commons and Openverse added
+  171 labeled photos (134 to train, 37 to val), focused on pedals, brake calipers and
+  rotors. New photos were added append-only: no existing image changed split, and any
+  photo by a test-set photographer, or a near-duplicate of a test image, was dropped
+  automatically, using only file hashes, never by looking at it. The development pool
+  is now 893 images.
+- **Selection by grouped 5-fold cross-validation.** Instead of the 162-image val split,
+  each configuration is scored on out-of-fold predictions over all 893 development
+  images. Folds are grouped by photographer (merged with pHash near-duplicates), so no
+  group appears in two folds. The score is macro-F1 on installed photos only, to match
+  the test condition. The chosen configuration is then retrained on all 893 images.
+- **CNN training changes:** a milder random-resized-crop (minimum scale 0.35 of the
+  image, so the part is rarely cropped away), the number of fine-tuning epochs chosen
+  by CV (smoothed over 3 epochs) instead of early stopping, and two ways of handling
+  class imbalance compared in the same CV: class-balanced sampling (each batch drawn
+  with equal class probability) and a class-weighted loss.
+
+| Model | Selected configuration | CV macro-F1, installed | CV accuracy, installed |
+|---|---|---|---|
+| HOG + SVM | RBF, cell 16, C = 1, γ multiplier 1 | 0.411 | 0.479 |
+| Linear probe | C = 0.1 | 0.758 | 0.781 |
+| Fine-tuned ResNet-18 | lr_b 1e-4, layer4, no label smoothing, class-weighted loss, 17 stage-B epochs | **0.827** | **0.849** |
+
+The ranking is the same as in v1. Out-of-fold pedal F1 of the CNN is about 0.77, close to
+the other classes. (CV and test scores are not directly comparable, so whether pedals
+really improved is a question for `test_own`.)
+The ten CNN configurations all score between 0.807 and 0.828 (smoothed), so the choice
+of learning rate and unfrozen blocks matters little, and label smoothing (0.1) did not
+help. Class-balanced sampling (best 0.825) and the class-weighted loss (best 0.828) are
+also within noise of each other. Both used the identical folds, and the pre-set rule
+picks the highest score, so the final v2 CNN uses the class-weighted loss. We conclude
+that the way class imbalance is handled does not matter at this data size.
+Full tables, including per-class out-of-fold F1, are in `report/results_tables.md`.
+These are cross-validation scores on development data, not test scores.
+
 ### Limitations
 
 - The test set comes from the same web sources as train and val, with different
   photographers. It therefore measures generalization to new photographers and bikes,
   not to a different way of taking photos. A second frozen test set, `test_own`, made
-  from our own photos with the same rules, is planned to address this.
-  *[Update when it has been evaluated.]*
-- The validation set is small (125 images; brake_rotor has only 5), so model selection
-  is noisy for some classes.
+  from our own photos with the same rules, is planned to address this. It is also the
+  only clean test for the v2 models. *[Update when it has been evaluated.]*
+- The v1 validation set is small (125 images; brake_rotor has only 5), so v1 model
+  selection is noisy for some classes. v2 reduces this with grouped cross-validation
+  over all 893 development images.
 - The labels come from one annotator, and the "primary component" rule involves
   judgment in wide shots.
 
@@ -184,7 +229,7 @@ too little of the part's identity.
 - **Code:** *[GitHub link to the CycleScan repository]*. It covers data collection,
   manifest, grouped splits, the three models, evaluation and report tables. The README
   lists the commands to reproduce each result.
-- **Data:** 1,000 labeled, openly licensed photos from Wikimedia Commons and Openverse
+- **Data:** 1,171 labeled, openly licensed photos in train, val and test from Wikimedia Commons and Openverse
   (Flickr). `data/manifest.csv` lists the source URL, creator and license for every image.
   Images are not redistributed in the repository; they can be downloaded again from the
   recorded URLs.
