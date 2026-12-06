@@ -28,6 +28,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from src import backbones
 from src.cnn_transfer import BACKBONE, eval_transform, preload, pretrained_backbone, seed_torch
 from src.common import RESULTS_DIR, load_config, make_run_dir, set_seeds, write_json
 from src.dataset import load_split
@@ -37,24 +38,27 @@ FEATURE_DIR = RESULTS_DIR / "features"
 
 
 @torch.no_grad()
-def extract(paths: list[str], model: torch.nn.Module | None = None, batch: int = 32) -> np.ndarray:
-    model = model or pretrained_backbone()
+def extract(paths: list[str], model: torch.nn.Module | None = None, batch: int = 32,
+            backbone: str = BACKBONE, img_size: int | None = None) -> np.ndarray:
+    model = model or pretrained_backbone(backbone)
     model.eval()
-    tf = eval_transform()
+    tf = eval_transform(backbone, img_size)
+    side = backbones.preload_side(backbone, img_size)
     out = []
     for i in range(0, len(paths), batch):
-        x = torch.stack([tf(im) for im in preload(paths[i : i + batch])])
+        x = torch.stack([tf(im) for im in preload(paths[i : i + batch], side)])
         out.append(model(x).numpy())
     return np.concatenate(out).astype(np.float32)
 
 
-def cached_features(split: str, paths: list[str]) -> np.ndarray:
-    """Features for a dev split, cached by the exact list of image paths."""
+def cached_features(split: str, paths: list[str], backbone: str = BACKBONE, img_size: int | None = None) -> np.ndarray:
+    """Features for a dev split, cached by backbone, input size and the exact list of image paths."""
     key = hashlib.sha1("\n".join(paths).encode()).hexdigest()[:12]
-    path = FEATURE_DIR / f"{BACKBONE}_{split}_{key}.npy"
+    tag = backbone if img_size is None else f"{backbone}{img_size}"
+    path = FEATURE_DIR / f"{tag}_{split}_{key}.npy"
     if path.exists():
         return np.load(path)
-    feats = extract(paths)
+    feats = extract(paths, backbone=backbone, img_size=img_size)
     FEATURE_DIR.mkdir(parents=True, exist_ok=True)
     np.save(path, feats)
     return feats
@@ -63,10 +67,12 @@ def cached_features(split: str, paths: list[str]) -> np.ndarray:
 class ProbePredictor:
     def __init__(self, run_dir: Path) -> None:
         self.pipe = joblib.load(run_dir / "model.joblib")
-        self.backbone = pretrained_backbone().eval()
+        cfg = load_config(run_dir / "config.yaml")
+        self.name, self.img_size = cfg.get("backbone", BACKBONE), cfg.get("img_size")
+        self.backbone = pretrained_backbone(self.name).eval()
 
     def predict(self, paths: list[str]) -> tuple[np.ndarray, np.ndarray]:
-        probs = self.pipe.predict_proba(extract(paths, self.backbone))
+        probs = self.pipe.predict_proba(extract(paths, self.backbone, backbone=self.name, img_size=self.img_size))
         return probs.argmax(axis=1), probs
 
 
@@ -83,7 +89,8 @@ def main_cv(cfg: dict, run_dir: Path) -> None:
     folds = make_folds(dev, cfg["cv_folds"], seed)
     check_folds(dev, folds)
     y = dev["y"].to_numpy()
-    X = cached_features("dev", list(dev["image_path"]))
+    bk, size = cfg.get("backbone", BACKBONE), cfg.get("img_size")
+    X = cached_features("dev", list(dev["image_path"]), bk, size)
     print(f"dev pool {X.shape}, {dev['group'].nunique()} groups, {cfg['cv_folds']} folds")
     rows, oofs = [], {}
     for i, C in enumerate(cfg["C"]):
@@ -102,7 +109,7 @@ def main_cv(cfg: dict, run_dir: Path) -> None:
     joblib.dump(build(C, seed).fit(X, y), run_dir / "model.joblib")
     rep = save_split_eval(run_dir, "cv_oof", dev, oofs[i], None, seed)
     pd.DataFrame({"image_path": dev["image_path"], "fold": folds}).to_csv(run_dir / "folds.csv", index=False)
-    write_json({"model": "linear_probe", "backbone": BACKBONE, "selection": f"{cfg['cv_folds']}-fold grouped CV on train+val, installed macro-F1",
+    write_json({"model": "linear_probe", "backbone": bk, "selection": f"{cfg['cv_folds']}-fold grouped CV on train+val, installed macro-F1",
                 "best": {"C": C}, "n_configs_tried": len(cfg["C"]), "seed": seed, "n_train": len(dev),
                 **{k: best[k] for k in ("cv_installed_macro_f1", "cv_installed_accuracy", "cv_macro_f1", "cv_accuracy")}},
                run_dir / "summary.json")

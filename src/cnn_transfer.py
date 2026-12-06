@@ -20,6 +20,12 @@ avoid picking a lucky epoch) is then retrained on all of train + val with the
 same schedule, stopped at that epoch. v2 grid options: label smoothing and
 class-balanced sampling (instead of a class-weighted loss).
 
+v3 config keys (all optional, defaults reproduce v1/v2): `backbone` (see
+src/backbones.py), `img_size` (crop size), and `tta_options: [false, true]`,
+which scores every (configuration, epoch) with and without horizontal-flip
+test-time augmentation (average of the two softmax outputs) inside the same
+CV, so TTA is selected like any other setting.
+
 Also provides the backbone and eval transform shared with Model 2.
 
 Usage:
@@ -31,6 +37,7 @@ from __future__ import annotations
 import argparse
 import copy
 import itertools
+import json
 import random
 import shutil
 import time
@@ -41,15 +48,12 @@ import pandas as pd
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, Dataset
-from torchvision import models, transforms
-
+from src import backbones
 from src.common import CLASSES, load_config, make_run_dir, set_seeds, write_json
 from src.dataset import class_weights, load_split, open_rgb
 from src.metrics import basic_metrics, save_split_eval
 
-IMAGENET_MEAN = [0.485, 0.456, 0.406]
-IMAGENET_STD = [0.229, 0.224, 0.225]
-BACKBONE = "resnet18"
+BACKBONE = "resnet18"  # v1/v2 default
 
 
 def seed_torch(seed: int) -> None:
@@ -66,32 +70,19 @@ def device() -> torch.device:
     return torch.device("cpu")
 
 
-def eval_transform() -> transforms.Compose:
-    return transforms.Compose([
-        transforms.Resize(256),
-        transforms.CenterCrop(224),
-        transforms.ToTensor(),
-        transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
-    ])
+def eval_transform(backbone: str = BACKBONE, img_size: int | None = None):
+    return backbones.eval_transform(backbone, img_size)
 
 
-def train_transform(augment: bool, min_scale: float = 0.5) -> transforms.Compose:
+def train_transform(augment: bool, min_scale: float = 0.5, backbone: str = BACKBONE, img_size: int | None = None):
     if not augment:
-        return eval_transform()
-    return transforms.Compose([
-        transforms.RandomResizedCrop(224, scale=(min_scale, 1.0)),
-        transforms.RandomHorizontalFlip(),
-        transforms.ColorJitter(0.3, 0.3, 0.3, 0.05),
-        transforms.ToTensor(),
-        transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
-    ])
+        return eval_transform(backbone, img_size)
+    return backbones.train_transform(backbone, img_size, min_scale)
 
 
-def pretrained_backbone() -> nn.Module:
-    """ResNet-18 with ImageNet weights; `fc` replaced by Identity (512-d pooled features)."""
-    m = models.resnet18(weights=models.ResNet18_Weights.IMAGENET1K_V1)
-    m.fc = nn.Identity()
-    return m
+def pretrained_backbone(backbone: str = BACKBONE) -> nn.Module:
+    """Pretrained backbone, classifier replaced by Identity (pooled features)."""
+    return backbones.build(backbone)
 
 
 def preload(paths: list[str], short_side: int = 288) -> list:
@@ -118,10 +109,11 @@ class ImageDataset(Dataset):
 
 
 class Classifier(nn.Module):
-    def __init__(self) -> None:
+    def __init__(self, backbone: str = BACKBONE) -> None:
         super().__init__()
-        self.backbone = pretrained_backbone()
-        self.head = nn.Linear(512, len(CLASSES))
+        self.backbone_name = backbone
+        self.backbone = pretrained_backbone(backbone)
+        self.head = nn.Linear(backbones.SPECS[backbone].dim, len(CLASSES))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.head(self.backbone(x))
@@ -130,27 +122,39 @@ class Classifier(nn.Module):
 def set_trainable(model: Classifier, unfreeze_blocks: int) -> None:
     for p in model.backbone.parameters():
         p.requires_grad = False
-    stages = ["layer4", "layer3", "layer2", "layer1"][:unfreeze_blocks]
-    for name in stages:
-        for p in getattr(model.backbone, name).parameters():
+    for mod in backbones.trainable_modules(model.backbone, model.backbone_name, unfreeze_blocks):
+        for p in mod.parameters():
             p.requires_grad = True
 
 
 @torch.no_grad()
-def predict_loader(model: nn.Module, loader: DataLoader, dev: torch.device) -> np.ndarray:
+def predict_loader(model: nn.Module, loader: DataLoader, dev: torch.device, tta: bool = False) -> np.ndarray:
+    """Softmax outputs; with tta, the average over the image and its horizontal flip."""
     model.eval()
     probs = []
     for x, _ in loader:
-        probs.append(torch.softmax(model(x.to(dev)), dim=1).cpu().numpy())
+        x = x.to(dev)
+        p = torch.softmax(model(x), dim=1)
+        if tta:
+            p = (p + torch.softmax(model(torch.flip(x, dims=[3])), dim=1)) / 2
+        probs.append(p.cpu().numpy())
     return np.concatenate(probs)
+
+
+def freeze_stats(module: nn.Module) -> None:
+    """Eval mode for every subtree with no trainable parameter (frozen BatchNorm
+    statistics, no dropout/stochastic depth in frozen stages)."""
+    for child in module.children():
+        if not any(p.requires_grad for p in child.parameters()):
+            child.eval()
+        else:
+            freeze_stats(child)
 
 
 def run_epoch(model, loader, opt, loss_fn, dev) -> float:
     model.train()
     # BatchNorm statistics stay frozen in frozen stages (eval mode there).
-    for name, mod in model.backbone.named_children():
-        if not any(p.requires_grad for p in mod.parameters()):
-            mod.eval()
+    freeze_stats(model.backbone)
     total, n = 0.0, 0
     for x, y in loader:
         x, y = x.to(dev), y.to(dev)
@@ -217,18 +221,26 @@ def train_one(cfg: dict, g: dict, data: dict, dev: torch.device, log: list) -> t
 class CnnPredictor:
     def __init__(self, run_dir: Path, dev: torch.device | None = None) -> None:
         self.dev = dev or torch.device("cpu")
-        self.model = Classifier()
+        cfg = load_config(run_dir / "config.yaml")
+        best = json.loads((run_dir / "summary.json").read_text()).get("best", {})
+        self.backbone, self.img_size = cfg.get("backbone", BACKBONE), cfg.get("img_size")
+        self.tta = bool(best.get("tta", False))
+        self.model = Classifier(self.backbone)
         self.model.load_state_dict(torch.load(run_dir / "model.pt", map_location="cpu"))
         self.model.to(self.dev).eval()
-        self.tf = eval_transform()
+        self.tf = eval_transform(self.backbone, self.img_size)
 
     @torch.no_grad()
     def predict(self, paths: list[str]) -> tuple[np.ndarray, np.ndarray]:
         probs = []
         for i in range(0, len(paths), 32):
             # Same decode + downscale as training, so val/test see identical pixels.
-            x = torch.stack([self.tf(im) for im in preload(paths[i : i + 32])]).to(self.dev)
-            probs.append(torch.softmax(self.model(x), dim=1).cpu().numpy())
+            ims = preload(paths[i : i + 32], backbones.preload_side(self.backbone, self.img_size))
+            x = torch.stack([self.tf(im) for im in ims]).to(self.dev)
+            p = torch.softmax(self.model(x), dim=1)
+            if self.tta:
+                p = (p + torch.softmax(self.model(torch.flip(x, dims=[3])), dim=1)) / 2
+            probs.append(p.cpu().numpy())
         p = np.concatenate(probs)
         return p.argmax(axis=1), p
 
@@ -242,7 +254,8 @@ def fit_fixed(cfg: dict, g: dict, images: list, y: np.ndarray, dev: torch.device
     """
     seed_torch(cfg["seed"])
     gen = torch.Generator().manual_seed(cfg["seed"])
-    ds = ImageDataset(images, y, train_transform(True, cfg.get("rrc_min_scale", 0.5)))
+    bk, size = cfg.get("backbone", BACKBONE), cfg.get("img_size")
+    ds = ImageDataset(images, y, train_transform(True, cfg.get("rrc_min_scale", 0.5), bk, size))
     if g["sampler"] == "balanced":
         w = class_weights(y)[y]
         sampler = torch.utils.data.WeightedRandomSampler(torch.tensor(w, dtype=torch.double), len(y), replacement=True, generator=gen)
@@ -253,7 +266,7 @@ def fit_fixed(cfg: dict, g: dict, images: list, y: np.ndarray, dev: torch.device
         weights = torch.tensor(class_weights(y), dtype=torch.float32, device=dev)
         loss_fn = nn.CrossEntropyLoss(weight=weights, label_smoothing=g["label_smoothing"])
 
-    model = Classifier().to(dev)
+    model = Classifier(bk).to(dev)
     set_trainable(model, 0)
     opt = torch.optim.AdamW(model.head.parameters(), lr=cfg["stage_a"]["lr"], weight_decay=cfg["weight_decay"])
     for _ in range(cfg["stage_a"]["epochs"]):
@@ -282,7 +295,10 @@ def main_cv(cfg: dict, run_dir: Path, dev: torch.device) -> None:
     check_folds(data, folds)
     y = data["y"].to_numpy()
     t0 = time.time()
-    images = preload(list(data["image_path"]))
+    bk, size = cfg.get("backbone", BACKBONE), cfg.get("img_size")
+    tta_opts = [bool(t) for t in cfg.get("tta_options", [False])]
+    images = preload(list(data["image_path"]), backbones.preload_side(bk, size))
+    print(f"backbone {bk}, crop {backbones.sizes(bk, size)[1]}, TTA options {tta_opts}")
     print(f"device {dev}; dev pool {len(data)} images, {data['group'].nunique()} groups, {k} folds, loaded in {time.time() - t0:.0f}s")
 
     keys = list(cfg["grid"])
@@ -291,40 +307,46 @@ def main_cv(cfg: dict, run_dir: Path, dev: torch.device) -> None:
     rows, oof_by = [], {}
     for i, g in enumerate(grid):
         t = time.time()
-        oof = np.zeros((max_b, len(data), len(CLASSES)), dtype=np.float32)
+        oof = np.zeros((len(tta_opts), max_b, len(data), len(CLASSES)), dtype=np.float32)
         for f in range(k):
             tr, ho = np.where(folds != f)[0], np.where(folds == f)[0]
-            ho_loader = DataLoader(ImageDataset([images[j] for j in ho], y[ho], eval_transform()), batch_size=64)
+            ho_loader = DataLoader(ImageDataset([images[j] for j in ho], y[ho], eval_transform(bk, size)), batch_size=64)
 
             def score(ep: int, model: nn.Module) -> None:
-                oof[ep - 1, ho] = predict_loader(model, ho_loader, dev)
+                for ti, tta in enumerate(tta_opts):
+                    oof[ti, ep - 1, ho] = predict_loader(model, ho_loader, dev, tta)
 
             fit_fixed(cfg, g, [images[j] for j in tr], y[tr], dev, max_b, score)
-        per_epoch = [oof_scores(data, oof[e].argmax(axis=1)) for e in range(max_b)]
-        inst = np.array([p["cv_installed_macro_f1"] for p in per_epoch])
-        smooth = np.convolve(np.pad(inst, 1, mode="edge"), np.ones(3) / 3, mode="valid")
-        for e, p in enumerate(per_epoch):
-            rows.append({**g, "idx": i, "epochs_b": e + 1, **p, "cv_installed_macro_f1_smoothed": float(smooth[e])})
-        e_best = int(np.argmax(smooth))
         oof_by[i] = oof
-        print(f"[{i + 1}/{len(grid)}] {g} -> best CV installed macro-F1 {smooth[e_best]:.3f} (smoothed) at B{e_best + 1}, "
-              f"raw {inst[e_best]:.3f}; {(time.time() - t) / 60:.1f} min")
+        for ti, tta in enumerate(tta_opts):
+            per_epoch = [oof_scores(data, oof[ti, e].argmax(axis=1)) for e in range(max_b)]
+            inst = np.array([p["cv_installed_macro_f1"] for p in per_epoch])
+            smooth = np.convolve(np.pad(inst, 1, mode="edge"), np.ones(3) / 3, mode="valid")
+            extra = {"tta": tta} if len(tta_opts) > 1 or tta else {}
+            for e, p in enumerate(per_epoch):
+                rows.append({**g, **extra, "idx": i, "epochs_b": e + 1, **p, "cv_installed_macro_f1_smoothed": float(smooth[e])})
+            e_best = int(np.argmax(smooth))
+            print(f"[{i + 1}/{len(grid)}] {g} tta={tta} -> best CV installed macro-F1 {smooth[e_best]:.3f} (smoothed) at B{e_best + 1}, "
+                  f"raw {inst[e_best]:.3f}; {(time.time() - t) / 60:.1f} min")
         pd.DataFrame(rows).to_csv(run_dir / "cv_grid_search.csv", index=False)
 
     table = pd.DataFrame(rows)
-    best = table.sort_values(["cv_installed_macro_f1_smoothed", "cv_macro_f1", "idx", "epochs_b"],
-                             ascending=[False, False, True, True]).iloc[0]
-    i, e = int(best["idx"]), int(best["epochs_b"])
-    g = grid[i]
+    # Ties: fewer stage-B epochs, then no TTA (cheaper) before TTA.
+    if "tta" not in table:
+        table["tta"] = False
+    best = table.sort_values(["cv_installed_macro_f1_smoothed", "cv_macro_f1", "idx", "epochs_b", "tta"],
+                             ascending=[False, False, True, True, True]).iloc[0]
+    i, e, tta = int(best["idx"]), int(best["epochs_b"]), bool(best["tta"])
+    g = {**grid[i], **({"tta": tta} if len(tta_opts) > 1 or tta else {})}
     print(f"selected {g} with {e} stage-B epochs; retraining on all {len(data)} dev images")
-    model = fit_fixed(cfg, g, images, y, dev, e)
+    model = fit_fixed(cfg, grid[i], images, y, dev, e)
     torch.save(model.to("cpu").state_dict(), run_dir / "model.pt")
-    oof_probs = oof_by[i][e - 1]
+    oof_probs = oof_by[i][tta_opts.index(tta), e - 1]
     rep = save_split_eval(run_dir, "cv_oof", data, oof_probs.argmax(axis=1), oof_probs, seed)
     pd.DataFrame({"image_path": data["image_path"], "fold": folds}).to_csv(run_dir / "folds.csv", index=False)
-    write_json({"model": "cnn_transfer", "backbone": BACKBONE,
+    write_json({"model": "cnn_transfer", "backbone": bk, "crop": backbones.sizes(bk, size)[1],
                 "selection": f"{k}-fold grouped CV on train+val, installed macro-F1 (3-epoch moving average)",
-                "best": {**g, "epochs_b": e}, "n_configs_tried": len(grid), "seed": seed, "device": str(dev), "n_train": len(data),
+                "best": {**g, "epochs_b": e}, "n_configs_tried": len(grid) * len(tta_opts), "seed": seed, "device": str(dev), "n_train": len(data),
                 **{kk: float(best[kk]) for kk in ("cv_installed_macro_f1", "cv_installed_macro_f1_smoothed", "cv_installed_accuracy", "cv_macro_f1", "cv_accuracy")}},
                run_dir / "summary.json")
     print(f"CV OOF acc {rep['accuracy']:.3f}, macro-F1 {rep['macro_f1']:.3f}. Results in {run_dir}")
