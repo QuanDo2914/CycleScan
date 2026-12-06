@@ -1,0 +1,13 @@
+# Model 1: HOG + SVM. Tuning budget: 2 cell sizes x (4 linear + 3x3 RBF) = 26 configs on val.
+experiment: hog_svm
+seed: 441
+image_size: 128          # grayscale, center square crop, then resize
+orientations: 9
+cells_per_block: 2
+cell_sizes: [8, 16]
+kernels:
+  linear:
+    C: [0.001, 0.01, 0.1, 1.0]
+  rbf:
+    C: [1.0, 10.0, 100.0]
+    gamma_multipliers: [0.3, 1.0, 3.0]   # gamma = multiplier / n_features

@@ -1,0 +1,19 @@
+{
+  "best": {
+    "C": 0.01,
+    "cell": 16,
+    "gamma_multiplier": null,
+    "kernel": "linear"
+  },
+  "hog": {
+    "block": 2,
+    "cell": 16,
+    "image_size": 128,
+    "orientations": 9
+  },
+  "model": "hog_svm",
+  "n_configs_tried": 26,
+  "seed": 441,
+  "val_accuracy": 0.448,
+  "val_macro_f1": 0.4177648271673702
+}

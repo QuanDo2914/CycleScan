@@ -1,0 +1,11 @@
+{
+  "backbone": "resnet18",
+  "best": {
+    "C": 0.003
+  },
+  "model": "linear_probe",
+  "n_configs_tried": 10,
+  "seed": 441,
+  "val_accuracy": 0.8,
+  "val_macro_f1": 0.7983069536640965
+}

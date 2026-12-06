@@ -1,0 +1,17 @@
+# Model 3: fine-tuned ResNet-18 (ImageNet). Tuning budget: 2 x 2 x 2 = 8 configs on val,
+# each with up to 6 + 20 epochs and early stopping (patience 4) on val macro-F1.
+experiment: cnn_transfer
+seed: 441
+batch_size: 32
+weight_decay: 0.0001
+stage_a:            # frozen backbone, head only
+  lr: 0.001
+  epochs: 6
+stage_b:            # fine-tune last blocks
+  max_epochs: 20
+  patience: 4
+  head_lr_mult: 10  # head lr = lr_b * 10
+grid:
+  lr_b: [0.0001, 0.0003]
+  unfreeze_blocks: [1, 2]    # 1 = layer4, 2 = layer3 + layer4
+  augment: [true, false]     # false = ablation: no augmentation

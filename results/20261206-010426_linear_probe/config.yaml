@@ -1,0 +1,4 @@
+# Model 2: linear probe on frozen ResNet-18 features. Tuning budget: 10 values of C on val.
+experiment: linear_probe
+seed: 441
+C: [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 3.0]

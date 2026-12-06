@@ -1,0 +1,25 @@
+{
+  "backbone": "resnet18",
+  "best": {
+    "augment": true,
+    "lr_b": 0.0003,
+    "unfreeze_blocks": 1
+  },
+  "best_row": {
+    "augment": true,
+    "best_epoch": 6,
+    "best_stage": "B",
+    "idx": 4,
+    "lr_b": 0.0003,
+    "minutes": 0.6,
+    "unfreeze_blocks": 1,
+    "val_accuracy": 0.864,
+    "val_macro_f1": 0.8531326179120298
+  },
+  "device": "mps",
+  "model": "cnn_transfer",
+  "n_configs_tried": 8,
+  "seed": 441,
+  "val_accuracy": 0.864,
+  "val_macro_f1": 0.8531326179120298
+}
