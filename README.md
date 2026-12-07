@@ -3,6 +3,19 @@
 Classify the primary bicycle component in a close-up photo (CS 441 final project).
 The rules for data, splits, and the frozen test set are in [CLAUDE.md](CLAUDE.md).
 
+## Versions
+
+| Tag | What it is | Selection | Test |
+|---|---|---|---|
+| `v1` | HOG + SVM, linear probe and fine-tuned ResNet-18 on the first data split (597 train / 125 val) | val split | Web test set (278 installed photos, 176 photographers), evaluated once: `results/20261206-011017_evaluate_test` |
+| `v2` | Two more data rounds (+171 photos, train/val only), 5-fold grouped CV, imbalance ablation | grouped CV on train + val | Not scored on the web test set (already used); kept for `test_own` |
+| `main` | v2 plus v3 in progress: stronger torchvision backbones, rule fixed in [report/v3_plan.md](report/v3_plan.md) before any run | grouped CV on train + val | `test_own` (own photos), once |
+
+**Data:** images are not in this repository. `data/manifest.csv` lists every image with its
+source URL, creator and license (Wikimedia Commons and Openverse/Flickr, openly licensed),
+so `src/collect_web.py` can download them again. Trained weights (`*.pt`, `*.joblib`) are
+not committed either; every run folder in `results/` has its config, metrics and predictions.
+
 ## Setup
 
 ```bash
