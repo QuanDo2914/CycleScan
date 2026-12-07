@@ -317,6 +317,8 @@ def main_cv(cfg: dict, run_dir: Path, dev: torch.device) -> None:
                     oof[ti, ep - 1, ho] = predict_loader(model, ho_loader, dev, tta)
 
             fit_fixed(cfg, g, [images[j] for j in tr], y[tr], dev, max_b, score)
+            if dev.type == "mps":
+                torch.mps.empty_cache()  # free the fold's model before the next one (16 GB Mac)
         oof_by[i] = oof
         for ti, tta in enumerate(tta_opts):
             per_epoch = [oof_scores(data, oof[ti, e].argmax(axis=1)) for e in range(max_b)]

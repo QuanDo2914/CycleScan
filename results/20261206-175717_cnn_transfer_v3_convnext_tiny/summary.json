@@ -1,0 +1,23 @@
+{
+  "backbone": "convnext_tiny",
+  "best": {
+    "epochs_b": 16,
+    "label_smoothing": 0.0,
+    "lr_b": 0.0001,
+    "sampler": "weighted",
+    "tta": true,
+    "unfreeze_blocks": 1
+  },
+  "crop": 224,
+  "cv_accuracy": 0.8958566629339306,
+  "cv_installed_accuracy": 0.9020217729393468,
+  "cv_installed_macro_f1": 0.8912729328178102,
+  "cv_installed_macro_f1_smoothed": 0.8912566039495365,
+  "cv_macro_f1": 0.891492385403545,
+  "device": "mps",
+  "model": "cnn_transfer",
+  "n_configs_tried": 4,
+  "n_train": 893,
+  "seed": 441,
+  "selection": "5-fold grouped CV on train+val, installed macro-F1 (3-epoch moving average)"
+}
