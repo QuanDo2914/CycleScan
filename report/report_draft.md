@@ -173,8 +173,8 @@ The error analysis pointed at two weaknesses: too few installed pedal photos, an
 validation set too small to choose between configurations reliably. After the test
 evaluation we ran a second, versioned round of experiments (v2) that addresses both.
 **No v2 decision used the web test set**, and v2 scores on that set would not be a
-fair estimate any more, because the error analysis above has already looked at it. The
-v2 models are therefore evaluated only on the separate `test_own` set.
+fair estimate any more, because the error analysis above has already looked at it.
+The improved models are therefore evaluated only on the separate `test_own` set.
 
 - **More data.** Two more collection rounds from Wikimedia Commons and Openverse added
   171 labeled photos (134 to train, 37 to val), focused on pedals, brake calipers and
@@ -211,13 +211,50 @@ that the way class imbalance is handled does not matter at this data size.
 Full tables, including per-class out-of-fold F1, are in `report/results_tables.md`.
 These are cross-validation scores on development data, not test scores.
 
+### Stronger pretrained backbones (v3)
+
+The gap between Model 2 and Model 3 showed that the pretrained representation does most
+of the work, so the next lever was a better representation. Before any v3 run, we wrote
+down and committed the candidates and the selection rule (`report/v3_plan.md`). Every
+v3 run uses the same 893 development images and the same 5 grouped folds as v2, and no
+test data. All backbones are torchvision models with published ImageNet weights, each
+with its own standard preprocessing.
+
+1. **Frozen-feature probe for five backbones** (the Model 2 recipe). CV macro-F1 on
+   installed photos: ResNet-18 0.758, ResNet-50 0.778, EfficientNetV2-S 0.820,
+   ViT-B/16 0.820 and ConvNeXt-T **0.857**. The frozen ConvNeXt-T features alone
+   already beat the fine-tuned ResNet-18 of v2 (0.827).
+2. **Fine-tuning the two best new backbones**, as the rule required: ConvNeXt-T and
+   EfficientNetV2-S. They used the v2 recipe with a class-weighted loss, two stage-B
+   learning rates and the last stage unfrozen. Each configuration was scored with and
+   without test-time augmentation (TTA): the average of the predictions for the image
+   and its mirror image. ConvNeXt-T reached **0.891** and EfficientNetV2-S 0.890.
+   EfficientNetV2-S runs at 384 px and needed a batch size of 16 to fit in memory.
+3. **Higher resolution.** The winning ConvNeXt-T configuration at a 288 px crop scored
+   0.885, no better than 224 px.
+
+By the rule, the v3 models are a **fine-tuned ConvNeXt-T** (learning rate 1e-4, last
+stage unfrozen, 16 stage-B epochs, with TTA; CV macro-F1 0.891, CV accuracy 0.902 on
+installed photos) and, as Model 2, a **logistic-regression probe on frozen ConvNeXt-T
+features** (0.857). Model 1 stays the v2 HOG + SVM (0.411). Keeping Models 2 and 3 on
+the same backbone preserves the original comparison: better features (1 vs 2) versus
+adapting them to bicycles (2 vs 3). Fine-tuning still adds about 3 points of macro-F1
+on top of the stronger features. Out-of-fold pedal F1 of the v3 CNN is 0.875.
+
+The winner was picked from several candidates, so its CV score is slightly optimistic.
+TTA changed scores by less than 0.01, so it is a minor part of the gain. The
+unbiased numbers for the v3 models will come from the one-time `test_own`
+evaluation, which also measures their CPU inference time (ConvNeXt-T is larger than
+ResNet-18). All tables are in `report/results_tables.md`, and
+`report/figures/v3_cv_candidates.png` plots every candidate.
+
 ### Limitations
 
 - The test set comes from the same web sources as train and val, with different
   photographers. It therefore measures generalization to new photographers and bikes,
   not to a different way of taking photos. A second frozen test set, `test_own`, made
   from our own photos with the same rules, is planned to address this. It is also the
-  only clean test for the v2 models. *[Update when it has been evaluated.]*
+  only clean test for the improved (v2 and v3) models. *[Update when it has been evaluated.]*
 - The v1 validation set is small (125 images; brake_rotor has only 5), so v1 model
   selection is noisy for some classes. v2 reduces this with grouped cross-validation
   over all 893 development images.
@@ -226,7 +263,7 @@ These are cross-validation scores on development data, not test scores.
 
 ## 5. Acknowledgements, contributions, code and data
 
-- **Code:** *[GitHub link to the CycleScan repository]*. It covers data collection,
+- **Code:** https://github.com/QuanDo2914/CycleScan (tags `v1` and `v2`; `main` has v3). It covers data collection,
   manifest, grouped splits, the three models, evaluation and report tables. The README
   lists the commands to reproduce each result.
 - **Data:** 1,171 labeled, openly licensed photos in train, val and test from Wikimedia Commons and Openverse
@@ -235,8 +272,8 @@ These are cross-validation scores on development data, not test scores.
   recorded URLs.
 - **Acknowledgements:**
   - The photographers on Wikimedia Commons and Flickr, credited per image in the manifest.
-  - PyTorch/torchvision (ImageNet-pretrained ResNet-18), scikit-learn, scikit-image,
-    imagehash.
+  - PyTorch/torchvision (ImageNet-pretrained ResNet-18/50, ConvNeXt-T,
+    EfficientNetV2-S, ViT-B/16 with SWAG weights), scikit-learn, scikit-image, imagehash.
   - The CS 441 course staff, for TA feedback on installed training photos, the
     linear-probe model and test-set size.
   - *[State your use of AI assistance as the course policy requires. For example, Claude

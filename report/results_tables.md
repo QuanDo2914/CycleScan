@@ -99,3 +99,53 @@ Both runs use the identical folds (`folds.csv`), so they are points in one CV co
 The selection rule (highest smoothed installed CV macro-F1) picks
 **class-weighted loss**
 as the final v2 CNN (`20261206-164109_cnn_transfer_v2_ablation_weighted_loss`).
+
+## v3: stronger pretrained backbones (rule fixed in `report/v3_plan.md` before any run)
+
+Same development pool and the same 5 grouped folds as v2; no test data used.
+
+Step 1, frozen features + logistic regression (10 values of C each):
+
+| Backbone | Best C | CV macro-F1, installed | CV accuracy, installed | Run |
+|---|---|---|---|---|
+| ResNet-18 | 0.1 | 0.758 | 0.781 | `20261206-175043_linear_probe_v3_resnet18` |
+| ResNet-50 | 1.0 | 0.778 | 0.809 | `20261206-175047_linear_probe_v3_resnet50` |
+| ConvNeXt-T | 1.0 | 0.857 | 0.871 | `20261206-175203_linear_probe_v3_convnext_tiny` |
+| EfficientNetV2-S | 0.3 | 0.820 | 0.837 | `20261206-175313_linear_probe_v3_efficientnet_v2_s` |
+| ViT-B/16 (SWAG) | 0.03 | 0.820 | 0.832 | `20261206-175612_linear_probe_v3_vit_b_16` |
+
+Steps 2-3, fine-tuned candidates on the shared folds (v2 runs included). `tta` = horizontal-flip
+averaging at prediction time, scored inside the same CV:
+
+| Backbone | Crop | Best configuration | CV macro-F1, installed (3-epoch avg) | CV accuracy, installed | Configs tried | Run |
+|---|---|---|---|---|---|---|
+| ResNet-18 | 224 | `{"epochs_b": 9, "label_smoothing": 0.0, "lr_b": 0.0001, "sampler": "balanced", "unfreeze_blocks": 1}` | 0.825 | 0.848 | 8 | `20261206-154458_cnn_transfer_v2` |
+| ResNet-18 | 224 | `{"epochs_b": 17, "label_smoothing": 0.0, "lr_b": 0.0001, "sampler": "weighted", "unfreeze_blocks": 1}` | 0.828 | 0.849 | 2 | `20261206-164109_cnn_transfer_v2_ablation_weighted_loss` |
+| ConvNeXt-T | 224 | `{"epochs_b": 16, "label_smoothing": 0.0, "lr_b": 0.0001, "sampler": "weighted", "tta": true, "unfreeze_blocks": 1}` | 0.891 | 0.902 | 4 | `20261206-175717_cnn_transfer_v3_convnext_tiny` |
+| EfficientNetV2-S | 384 | `{"epochs_b": 6, "label_smoothing": 0.0, "lr_b": 0.0001, "sampler": "weighted", "tta": true, "unfreeze_blocks": 1}` | 0.890 | 0.899 | 4 | `20261206-224923_cnn_transfer_v3_efficientnet_v2_s` |
+| ConvNeXt-T | 288 | `{"epochs_b": 13, "label_smoothing": 0.0, "lr_b": 0.0001, "sampler": "weighted", "tta": true, "unfreeze_blocks": 1}` | 0.885 | 0.897 | 2 | `20261207-021406_cnn_transfer_v3_convnext_tiny_288` |
+
+Selected by the rule: Model 3 = `20261206-175717_cnn_transfer_v3_convnext_tiny`; Model 2 = the probe on the same backbone
+(`20261206-175203_linear_probe_v3_convnext_tiny`); Model 1 = v2 HOG + SVM. CV scores of a selected candidate are slightly
+optimistic (best of several); `test_own` gives the unbiased number.
+
+| Model | Run | CV macro-F1, installed | CV accuracy, installed |
+|---|---|---|---|
+| HOG + SVM | `20261206-154322_hog_svm_v2` | 0.411 | 0.479 |
+| Linear probe (ConvNeXt-T) | `20261206-175203_linear_probe_v3_convnext_tiny` | 0.857 | 0.871 |
+| Fine-tuned ConvNeXt-T | `20261206-175717_cnn_transfer_v3_convnext_tiny` | 0.891 | 0.902 |
+
+Out-of-fold per-class F1 of the selected v3 models (all dev images; CNN without its 3-epoch smoothing):
+
+| Class | HOG + SVM F1 | Linear probe (ConvNeXt-T) F1 | Fine-tuned ConvNeXt-T F1 | Images |
+|---|---|---|---|---|
+| cassette | 0.413 | 0.883 | 0.918 | 80 |
+| rear_derailleur | 0.434 | 0.861 | 0.888 | 154 |
+| crankset | 0.490 | 0.919 | 0.936 | 161 |
+| brake_caliper | 0.484 | 0.815 | 0.847 | 145 |
+| brake_rotor | 0.157 | 0.867 | 0.835 | 40 |
+| pedal | 0.301 | 0.821 | 0.875 | 98 |
+| saddle | 0.428 | 0.881 | 0.921 | 83 |
+| handlebar | 0.516 | 0.903 | 0.911 | 132 |
+
+Figure: `report/figures/v3_cv_candidates.png`.

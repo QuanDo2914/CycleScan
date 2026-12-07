@@ -9,7 +9,7 @@ The rules for data, splits, and the frozen test set are in [CLAUDE.md](CLAUDE.md
 |---|---|---|---|
 | `v1` | HOG + SVM, linear probe and fine-tuned ResNet-18 on the first data split (597 train / 125 val) | val split | Web test set (278 installed photos, 176 photographers), evaluated once: `results/20261206-011017_evaluate_test` |
 | `v2` | Two more data rounds (+171 photos, train/val only), 5-fold grouped CV, imbalance ablation | grouped CV on train + val | Not scored on the web test set (already used); kept for `test_own` |
-| `main` | v2 plus v3 in progress: stronger torchvision backbones, rule fixed in [report/v3_plan.md](report/v3_plan.md) before any run | grouped CV on train + val | `test_own` (own photos), once |
+| `main` | v3: stronger torchvision backbones, rule fixed in [report/v3_plan.md](report/v3_plan.md) before any run. Selected: fine-tuned ConvNeXt-T (CV macro-F1 0.891) and the ConvNeXt-T probe (0.857) | grouped CV on train + val | `test_own` (own photos), once: [configs/evaluate_own.yaml](configs/evaluate_own.yaml) |
 
 **Data:** images are not in this repository. `data/manifest.csv` lists every image with its
 source URL, creator and license (Wikimedia Commons and Openverse/Flickr, openly licensed),

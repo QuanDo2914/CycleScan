@@ -1,0 +1,22 @@
+# v3 step 3 (report/v3_plan.md): step-2 winner (convnext_tiny, lr_b 1e-4, CV 0.891)
+# rerun at a 288 px crop instead of 224; everything else identical, same folds.
+experiment: cnn_transfer_v3_convnext_tiny_288
+backbone: convnext_tiny
+img_size: 288
+seed: 441
+cv_folds: 5
+batch_size: 32
+weight_decay: 0.0001
+rrc_min_scale: 0.35
+tta_options: [false, true]
+stage_a:
+  lr: 0.001
+  epochs: 6
+stage_b:
+  max_epochs: 20
+  head_lr_mult: 10
+grid:
+  lr_b: [0.0001]
+  unfreeze_blocks: [1]
+  label_smoothing: [0.0]
+  sampler: [weighted]
