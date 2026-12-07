@@ -1,0 +1,23 @@
+{
+  "backbone": "efficientnet_v2_s",
+  "best": {
+    "epochs_b": 6,
+    "label_smoothing": 0.0,
+    "lr_b": 0.0001,
+    "sampler": "weighted",
+    "tta": true,
+    "unfreeze_blocks": 1
+  },
+  "crop": 384,
+  "cv_accuracy": 0.8913773796192609,
+  "cv_installed_accuracy": 0.8989113530326595,
+  "cv_installed_macro_f1": 0.8854477296711251,
+  "cv_installed_macro_f1_smoothed": 0.8895060936877734,
+  "cv_macro_f1": 0.8875956199820101,
+  "device": "mps",
+  "model": "cnn_transfer",
+  "n_configs_tried": 4,
+  "n_train": 893,
+  "seed": 441,
+  "selection": "5-fold grouped CV on train+val, installed macro-F1 (3-epoch moving average)"
+}
