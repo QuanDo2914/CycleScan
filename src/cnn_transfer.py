@@ -80,21 +80,22 @@ def train_transform(augment: bool, min_scale: float = 0.5, backbone: str = BACKB
     return backbones.train_transform(backbone, img_size, min_scale)
 
 
-def pretrained_backbone(backbone: str = BACKBONE) -> nn.Module:
+def pretrained_backbone(backbone: str = BACKBONE, pretrained: bool = True) -> nn.Module:
     """Pretrained backbone, classifier replaced by Identity (pooled features)."""
-    return backbones.build(backbone)
+    return backbones.build(backbone, pretrained)
 
 
 def preload(paths: list[str], short_side: int = 288) -> list:
     """Decode every image once, downscaled (keeps aspect), so epochs are fast."""
-    out = []
-    for p in paths:
-        im = open_rgb(p)
-        s = short_side / min(im.size)
-        if s < 1:
-            im = im.resize((round(im.width * s), round(im.height * s)))
-        out.append(im)
-    return out
+    return [downscale(open_rgb(p), short_side) for p in paths]
+
+
+def downscale(im, short_side: int = 288):
+    """Shrink a PIL image so its short side is `short_side` (never enlarges), as `preload` does."""
+    s = short_side / min(im.size)
+    if s < 1:
+        im = im.resize((round(im.width * s), round(im.height * s)))
+    return im
 
 
 class ImageDataset(Dataset):
@@ -109,10 +110,10 @@ class ImageDataset(Dataset):
 
 
 class Classifier(nn.Module):
-    def __init__(self, backbone: str = BACKBONE) -> None:
+    def __init__(self, backbone: str = BACKBONE, pretrained: bool = True) -> None:
         super().__init__()
         self.backbone_name = backbone
-        self.backbone = pretrained_backbone(backbone)
+        self.backbone = pretrained_backbone(backbone, pretrained)
         self.head = nn.Linear(backbones.SPECS[backbone].dim, len(CLASSES))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -219,13 +220,15 @@ def train_one(cfg: dict, g: dict, data: dict, dev: torch.device, log: list) -> t
 
 
 class CnnPredictor:
-    def __init__(self, run_dir: Path, dev: torch.device | None = None) -> None:
+    def __init__(self, run_dir: Path, dev: torch.device | None = None, download_imagenet: bool = True) -> None:
+        # download_imagenet=False skips the ImageNet download (model.pt overwrites every weight),
+        # so the demo app works offline.
         self.dev = dev or torch.device("cpu")
         cfg = load_config(run_dir / "config.yaml")
         best = json.loads((run_dir / "summary.json").read_text()).get("best", {})
         self.backbone, self.img_size = cfg.get("backbone", BACKBONE), cfg.get("img_size")
         self.tta = bool(best.get("tta", False))
-        self.model = Classifier(self.backbone)
+        self.model = Classifier(self.backbone, pretrained=download_imagenet)
         self.model.load_state_dict(torch.load(run_dir / "model.pt", map_location="cpu"))
         self.model.to(self.dev).eval()
         self.tf = eval_transform(self.backbone, self.img_size)
@@ -236,13 +239,18 @@ class CnnPredictor:
         for i in range(0, len(paths), 32):
             # Same decode + downscale as training, so val/test see identical pixels.
             ims = preload(paths[i : i + 32], backbones.preload_side(self.backbone, self.img_size))
-            x = torch.stack([self.tf(im) for im in ims]).to(self.dev)
-            p = torch.softmax(self.model(x), dim=1)
-            if self.tta:
-                p = (p + torch.softmax(self.model(torch.flip(x, dims=[3])), dim=1)) / 2
-            probs.append(p.cpu().numpy())
+            probs.append(self.predict_preloaded(ims))
         p = np.concatenate(probs)
         return p.argmax(axis=1), p
+
+    @torch.no_grad()
+    def predict_preloaded(self, ims: list) -> np.ndarray:
+        """Class probabilities for PIL images already decoded and downscaled like `preload`."""
+        x = torch.stack([self.tf(im) for im in ims]).to(self.dev)
+        p = torch.softmax(self.model(x), dim=1)
+        if self.tta:
+            p = (p + torch.softmax(self.model(torch.flip(x, dims=[3])), dim=1)) / 2
+        return p.cpu().numpy()
 
 
 def fit_fixed(cfg: dict, g: dict, images: list, y: np.ndarray, dev: torch.device, epochs_b: int,

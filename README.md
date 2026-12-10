@@ -117,12 +117,28 @@ python -m src.add_test_own --config configs/split.yaml     # freeze test_own (ch
 python -m src.evaluate --config configs/evaluate_own.yaml
 ```
 
+## Demo app
+
+A Gradio page for live demos: upload or snap a photo of one bike part and it shows the
+predicted component with a confidence bar for all 8 classes (it says "Not sure" under 50%).
+It runs the selected v3 model (fine-tuned ConvNeXt-T) on CPU with the same preprocessing and
+flip TTA as evaluation, needs no internet once installed, and only shows training photos as examples.
+
+```bash
+source .venv/bin/activate
+python -m src.app          # opens http://127.0.0.1:7860
+python -m src.app --lan    # also prints an address for a phone on the same Wi-Fi
+```
+
+Needs `results/20261206-175717_cnn_transfer_v3_convnext_tiny/model.pt` (not in git; use
+`--run-dir` for another `cnn_transfer` run folder).
+
 ## Layout
 
 ```
 configs/   one YAML per experiment
 data/      raw/ (originals, never modified), manifest.csv, train/ val/ test/ (generated symlinks)
-src/       common.py, build_manifest.py, collect_web.py, split.py, cv.py, dataset.py, the three model scripts, evaluate.py, metrics.py, error_analysis.py, make_report.py, add_test_own.py
+src/       common.py, build_manifest.py, collect_web.py, split.py, cv.py, dataset.py, the three model scripts, evaluate.py, metrics.py, error_analysis.py, make_report.py, add_test_own.py, app.py (demo)
 tests/     unit tests
 results/   one folder per run: config + metrics + figures
 tools/claude-guard/   hook that keeps Claude out of the frozen test set (enabled via .claude/settings.json)

@@ -46,23 +46,27 @@ SPECS: dict[str, Spec] = {
 }
 
 
-def build(name: str) -> nn.Module:
-    """Pretrained backbone with its classifier replaced by Identity."""
+def build(name: str, pretrained: bool = True) -> nn.Module:
+    """Pretrained backbone with its classifier replaced by Identity.
+
+    pretrained=False builds the same architecture without downloading ImageNet
+    weights, for loading a saved state_dict that overwrites them anyway (demo app).
+    """
     if name == "resnet18":
-        m = models.resnet18(weights=models.ResNet18_Weights.IMAGENET1K_V1)
+        m = models.resnet18(weights=models.ResNet18_Weights.IMAGENET1K_V1 if pretrained else None)
         m.fc = nn.Identity()
     elif name == "resnet50":
-        m = models.resnet50(weights=models.ResNet50_Weights.IMAGENET1K_V2)
+        m = models.resnet50(weights=models.ResNet50_Weights.IMAGENET1K_V2 if pretrained else None)
         m.fc = nn.Identity()
     elif name == "convnext_tiny":
-        m = models.convnext_tiny(weights=models.ConvNeXt_Tiny_Weights.IMAGENET1K_V1)
+        m = models.convnext_tiny(weights=models.ConvNeXt_Tiny_Weights.IMAGENET1K_V1 if pretrained else None)
         m.classifier[2] = nn.Identity()
     elif name == "efficientnet_v2_s":
-        m = models.efficientnet_v2_s(weights=models.EfficientNet_V2_S_Weights.IMAGENET1K_V1)
+        m = models.efficientnet_v2_s(weights=models.EfficientNet_V2_S_Weights.IMAGENET1K_V1 if pretrained else None)
         m.classifier = nn.Identity()
     elif name == "vit_b_16":
         # SWAG weights (weakly supervised on 3.6B Instagram images, linear head on ImageNet-1k).
-        m = models.vit_b_16(weights=models.ViT_B_16_Weights.IMAGENET1K_SWAG_LINEAR_V1)
+        m = models.vit_b_16(weights=models.ViT_B_16_Weights.IMAGENET1K_SWAG_LINEAR_V1 if pretrained else None)
         m.heads = nn.Identity()
     else:
         raise ValueError(f"unknown backbone {name!r}; choose from {sorted(SPECS)}")
