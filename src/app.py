@@ -15,6 +15,7 @@ Example images come from the training split only (never a test split).
 from __future__ import annotations
 
 import argparse
+import html
 import os
 import socket
 import sys
@@ -22,6 +23,7 @@ from pathlib import Path
 
 os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")  # offline-friendly: no usage pings
 import gradio as gr
+import numpy as np
 import pandas as pd
 
 from src.cnn_transfer import CnnPredictor, downscale
@@ -30,7 +32,8 @@ from src.common import CLASSES, MANIFEST_PATH, ROOT
 from src.dataset import open_rgb
 
 DEFAULT_RUN = "results/20261206-175717_cnn_transfer_v3_convnext_tiny"
-UNSURE_BELOW = 0.50  # top probability under this -> say "not sure" and show the top two
+UNSURE_BELOW = 0.50  # top probability under this -> "Not sure"
+SURE_FROM = 0.80     # at or above this -> "Confident"; in between -> "Probably"
 
 NAMES: dict[str, str] = {
     "cassette": "Cassette",
@@ -55,11 +58,59 @@ BLURBS: dict[str, str] = {
 assert set(NAMES) == set(CLASSES) == set(BLURBS)
 
 CSS = """
-.gradio-container {max-width: 1100px !important; margin: auto;}
-#verdict {font-size: 1.05rem;}
-#verdict h2 {margin-bottom: 0.2rem;}
-footer {visibility: hidden;}
+.gradio-container {max-width: 1180px !important; margin: auto !important;}
+footer {display: none !important;}
+.html-container:has(.cs-hero), .html-container:has(.cs-card) {padding: 0 !important;}
+.cs-hero {padding: 26px 30px; border-radius: 18px; color: #fff;
+  background: linear-gradient(120deg, #065f46 0%, #059669 55%, #34d399 100%);
+  box-shadow: 0 10px 30px -12px rgba(5, 150, 105, .55);}
+.cs-hero h1 {margin: 0; font-size: 2.1rem; font-weight: 800; letter-spacing: -.02em; color: #fff;}
+.cs-hero p {margin: 6px 0 14px; font-size: 1.05rem; opacity: .92; color: #fff;}
+.cs-chips {display: flex; flex-wrap: wrap; gap: 6px;}
+.cs-chip {padding: 3px 11px; border-radius: 999px; font-size: .82rem; font-weight: 600;
+  background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35); color: #fff;}
+.cs-hint {text-align: center; font-size: .85rem; color: var(--body-text-color-subdued); margin-top: -4px;}
+.cs-card {border: 1px solid var(--border-color-primary); border-radius: 18px; padding: 24px 26px;
+  background: var(--block-background-fill); min-height: 380px; box-sizing: border-box;}
+.cs-empty {display: flex; flex-direction: column; justify-content: center; height: 100%; min-height: 330px;}
+.cs-empty .big {font-size: 2.6rem; line-height: 1;}
+.cs-empty h3 {margin: 12px 0 6px; font-size: 1.3rem;}
+.cs-empty ul {margin: 8px 0 0; padding-left: 18px; color: var(--body-text-color-subdued); line-height: 1.7;}
+.cs-badge {display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px;
+  font-size: .8rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase;}
+.cs-sure {background: #d1fae5; color: #065f46;}
+.cs-likely {background: #fef3c7; color: #92400e;}
+.cs-unsure {background: #fee2e2; color: #991b1b;}
+.cs-top {display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 12px 0 4px;}
+.cs-name {font-size: 2.2rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.1;}
+.cs-pct {font-size: 2.2rem; font-weight: 800; font-variant-numeric: tabular-nums;}
+.cs-blurb {color: var(--body-text-color-subdued); margin: 6px 0 18px; line-height: 1.5;}
+.cs-alt {margin: 4px 0 16px; font-size: .95rem;}
+.cs-rows {display: flex; flex-direction: column; gap: 9px; margin-top: 4px;}
+.cs-row {display: grid; grid-template-columns: 130px 1fr 46px; align-items: center; gap: 10px; font-size: .92rem;}
+.cs-row .lbl {white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+.cs-row .val {text-align: right; font-variant-numeric: tabular-nums; color: var(--body-text-color-subdued);}
+.cs-row.first .lbl, .cs-row.first .val {font-weight: 700; color: var(--body-text-color);}
+.cs-track {height: 10px; border-radius: 999px; background: var(--background-fill-secondary); overflow: hidden;}
+.cs-fill {height: 100%; border-radius: 999px; background: #a7f3d0; transition: width .5s ease;}
+.cs-row.first .cs-fill {background: linear-gradient(90deg, #059669, #34d399);}
+.cs-section {font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--body-text-color-subdued); margin: 0 0 8px;}
+.cs-err {color: #b91c1c;}
+@media (max-width: 640px) {
+  .cs-hero {padding: 20px;} .cs-hero h1 {font-size: 1.7rem;}
+  .cs-name, .cs-pct {font-size: 1.7rem;} .cs-row {grid-template-columns: 105px 1fr 42px;}
+}
 """
+
+EMPTY_HTML = """<div class="cs-card"><div class="cs-empty">
+<div class="big">📷</div>
+<h3>Show me one bike part</h3>
+<div>Drop a photo on the left, take one with the camera, or tap an example.</div>
+<ul><li>Get close, so one part fills most of the frame</li>
+<li>Normal light works best, no heavy shadows</li>
+<li>Installed on the bike or on its own are both fine</li></ul>
+</div></div>"""
 
 
 def load_predictor(run_dir: Path) -> CnnPredictor:
@@ -69,26 +120,52 @@ def load_predictor(run_dir: Path) -> CnnPredictor:
     return CnnPredictor(run_dir, download_imagenet=False)
 
 
-def classify(predictor: CnnPredictor, image_path: str | None) -> tuple[dict[str, float] | None, str]:
-    """(probabilities by display name, markdown verdict) for one image file."""
-    if not image_path:
-        return None, "Upload a photo or take one with the camera to get a prediction."
-    try:
-        im = open_rgb(image_path)
-    except Exception as e:  # unreadable or unsupported format (e.g. HEIC without a plugin)
-        return None, f"Could not open that image ({type(e).__name__}). Try a JPEG or PNG."
-    im = downscale(im, backbones.preload_side(predictor.backbone, predictor.img_size))
-    p = predictor.predict_preloaded([im])[0]
-    probs = {NAMES[c]: float(p[i]) for i, c in enumerate(CLASSES)}
+def predict_probs(predictor: CnnPredictor, image_path: str) -> np.ndarray:
+    """Class probabilities (in CLASSES order) for one image file, preprocessed like evaluation."""
+    im = downscale(open_rgb(image_path), backbones.preload_side(predictor.backbone, predictor.img_size))
+    return predictor.predict_preloaded([im])[0]
+
+
+def result_html(p: np.ndarray) -> str:
+    """Result card: verdict badge, top class with its confidence, then a bar for every class."""
     order = p.argsort()[::-1]
     top, second = CLASSES[order[0]], CLASSES[order[1]]
-    if p[order[0]] >= UNSURE_BELOW:
-        verdict = (f"## {NAMES[top]}\n**{p[order[0]]:.0%} confident.** {BLURBS[top]}")
+    conf = float(p[order[0]])
+    if conf >= SURE_FROM:
+        badge, kind = "✓ Confident", "cs-sure"
+    elif conf >= UNSURE_BELOW:
+        badge, kind = "Probably", "cs-likely"
     else:
-        verdict = (f"## Not sure: {NAMES[top]} or {NAMES[second]}?\n"
-                   f"Top guess is only {p[order[0]]:.0%} ({NAMES[top]}), then {p[order[1]]:.0%} "
-                   f"({NAMES[second]}). Try a closer photo with one part filling most of the frame.")
-    return probs, verdict
+        badge, kind = "Not sure", "cs-unsure"
+    alt = ""
+    if conf < SURE_FROM:
+        alt = (f'<div class="cs-alt">Could also be <b>{NAMES[second]}</b> ({p[order[1]]:.0%}). '
+               + ("Try a closer photo with one part filling the frame." if conf < UNSURE_BELOW else "")
+               + "</div>")
+    rows = "".join(
+        f'<div class="cs-row{" first" if k == 0 else ""}"><span class="lbl">{NAMES[CLASSES[i]]}</span>'
+        f'<div class="cs-track"><div class="cs-fill" style="width:{max(p[i] * 100, 0.6):.1f}%"></div></div>'
+        f'<span class="val">{p[i]:.0%}</span></div>'
+        for k, i in enumerate(order)
+    )
+    return (f'<div class="cs-card"><span class="cs-badge {kind}">{badge}</span>'
+            f'<div class="cs-top"><span class="cs-name">{html.escape(NAMES[top])}</span>'
+            f'<span class="cs-pct">{conf:.0%}</span></div>'
+            f'<div class="cs-blurb">{html.escape(BLURBS[top])}</div>{alt}'
+            f'<div class="cs-section">All 8 parts</div><div class="cs-rows">{rows}</div></div>')
+
+
+def classify(predictor: CnnPredictor | None, image_path: str | None) -> str:
+    """HTML for the result panel: the empty state, an error, or the prediction card."""
+    if not image_path:
+        return EMPTY_HTML
+    try:
+        p = predict_probs(predictor, image_path)
+    except (OSError, ValueError) as e:  # unreadable or unsupported format (e.g. HEIC without a plugin)
+        return (f'<div class="cs-card"><div class="cs-empty"><div class="big">⚠️</div>'
+                f'<h3 class="cs-err">Could not read that image</h3><div>{html.escape(type(e).__name__)}: '
+                "try a JPEG or PNG.</div></div></div>")
+    return result_html(p)
 
 
 def training_examples(per_class: int = 1) -> tuple[list[str], list[str], list[str]]:
@@ -114,47 +191,38 @@ def training_examples(per_class: int = 1) -> tuple[list[str], list[str], list[st
 
 def build_ui(predictor: CnnPredictor, run_dir: Path) -> gr.Blocks:
     ex_paths, _, ex_credits = training_examples()
+    run_name = run_dir.relative_to(ROOT) if run_dir.is_relative_to(ROOT) else run_dir
+    chips = "".join(f'<span class="cs-chip">{NAMES[c]}</span>' for c in CLASSES)
     with gr.Blocks(title="CycleScan", analytics_enabled=False) as demo:
-        gr.Markdown(
-            "# 🚲 CycleScan\n"
-            "Point it at one bicycle part and it tells you which of 8 components it is: "
-            + ", ".join(NAMES[c].lower() for c in CLASSES) + "."
-        )
+        gr.HTML(f'<div class="cs-hero"><h1>🚲 CycleScan</h1>'
+                f'<p>Snap a bike part. Get its name in a second.</p><div class="cs-chips">{chips}</div></div>')
         with gr.Row(equal_height=False):
-            with gr.Column(scale=5):
+            with gr.Column(scale=6):
                 image = gr.Image(type="filepath", sources=["upload", "webcam", "clipboard"],
-                                 label="Your photo", height=420)
-                with gr.Row():
-                    clear = gr.ClearButton(value="Clear")
-                    go = gr.Button("Identify part", variant="primary")
-            with gr.Column(scale=4):
-                verdict = gr.Markdown("Upload a photo or take one with the camera to get a prediction.",
-                                      elem_id="verdict")
-                label = gr.Label(num_top_classes=len(CLASSES), label="Confidence for every class", show_heading=False)
-        if ex_paths:
-            gr.Examples(examples=ex_paths, inputs=image, examples_per_page=len(CLASSES),
-                        label="Try an example (training photos, so the model has seen these)")
-        with gr.Accordion("How it works and what it can't do", open=False):
+                                 show_label=False, height=380,
+                                 placeholder="Drop a photo here, or click to upload")
+                gr.HTML('<div class="cs-hint">Upload · camera · paste. Press ✕ on the photo to try another.</div>')
+                if ex_paths:
+                    gr.Examples(examples=ex_paths, inputs=image, examples_per_page=len(CLASSES),
+                                label="No photo handy? Tap an example")
+            with gr.Column(scale=5):
+                result = gr.HTML(EMPTY_HTML)
+        with gr.Accordion("About the model and its limits", open=False):
             gr.Markdown(
-                f"- **Model:** ImageNet-pretrained ConvNeXt-Tiny, last stage fine-tuned on ~900 openly "
-                f"licensed web photos (`{run_dir.relative_to(ROOT) if run_dir.is_relative_to(ROOT) else run_dir}`). "
-                "Chosen by 5-fold grouped cross-validation (macro-F1 0.891). Each photo is also scored "
-                "mirrored and the two results are averaged.\n"
-                "- **It always picks one of the 8 parts.** A photo of a whole bike, a wheel, a chain or a cat "
-                f"still gets a label, so trust it less when it says it is under {UNSURE_BELOW:.0%} sure.\n"
-                "- **Works best** on a close-up where one part fills most of the frame, in normal light.\n"
-                "- Runs entirely on this computer; photos are not uploaded anywhere."
+                f"- **Model:** ImageNet-pretrained ConvNeXt-Tiny, last stage fine-tuned on about 900 openly "
+                f"licensed web photos (`{run_name}`). Chosen by 5-fold grouped cross-validation "
+                "(macro-F1 0.891). Each photo is also scored mirrored and the two results are averaged.\n"
+                "- **It always picks one of the 8 parts.** A whole bike, a wheel, a chain or a cat still gets "
+                f"a label, so trust it less when it says *Not sure* (under {UNSURE_BELOW:.0%}).\n"
+                f"- *Confident* means {SURE_FROM:.0%} or more, *Probably* means {UNSURE_BELOW:.0%} to {SURE_FROM:.0%}.\n"
+                "- The examples are training photos, so the model has seen them before.\n"
+                "- Everything runs on this computer; photos are not uploaded anywhere."
             )
             if ex_credits:
                 gr.Markdown("**Example photo credits:** " + " · ".join(ex_credits))
 
-        def run(path):
-            return classify(predictor, path)
-
-        go.click(run, inputs=image, outputs=[label, verdict])
-        image.change(run, inputs=image, outputs=[label, verdict])  # predict as soon as a photo arrives
-        clear.add([image, label])
-        clear.click(lambda: "Upload a photo or take one with the camera to get a prediction.", outputs=verdict)
+        image.change(lambda path: classify(predictor, path), inputs=image, outputs=result,
+                     show_progress="minimal")
     return demo
 
 
