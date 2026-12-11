@@ -99,6 +99,12 @@ CNN: ResNet-18, stage-B lr 3e-4, last block unfrozen, augmentation on.
   judged to be rear derailleurs, and no installed/isolated tag changed. The review is saved in
   `data/label_review_test.csv`. Because the test set had already been scored once, the original
   labels and scores are kept. Those 2 images change test accuracy by at most 2/278 = 0.7 points.
+  I also checked all 359 train/val images that the pre-labeling had marked `unsure`, as an audit
+  (`data/label_review_unsure.csv`). I agreed with 336 (93.6%). I judged 22 to be `ambiguous`
+  (mostly wide crankset and handlebar shots) and relabeled 1 crankset as a pedal. These 23 images
+  (2.6% of the 893 development images) were left as they were in training, because retraining
+  after both test sets had been used would make those test results no longer clean. So the
+  training labels contain a small, measured amount of noise.
 - *Train/val/test.* One photographer's images often show the same bike or part from several
   angles, so a random per-image split would leak near-duplicates. We therefore group images by
   photographer and merge any groups that share a perceptual-hash near-duplicate (pHash,
@@ -297,8 +303,10 @@ The fine-tuned ConvNeXt-T got 64 of 67 own photos right. Its three errors: two b
 5 to 11 per class; brake_caliper has only 5). Its photos come from one bike rack on one day, and
 bike identity was inferred from appearance, so its confidence intervals are wide and may still be
 somewhat optimistic. brake_rotor has only 40
-development images. The labels are AI pre-labels checked by one person: the test set
-was fully reviewed by hand, but train/val labels were not all reviewed. The
+development images. The labels are AI pre-labels checked by one person: both test sets
+were fully reviewed by hand, as were all 359 borderline train/val images (2.6% of development
+images would be relabeled, mostly to `ambiguous`). The remaining train/val labels were not
+individually reviewed. The
 primary-component rule also involves judgment in wide shots.
 
 ## Video
@@ -327,8 +335,8 @@ primary-component rule also involves judgment in wide shots.
   - CS 441 course staff (TA Savya Khosla) for proposal feedback on installed training photos, the
     linear-probe middle model, test-set size, and instance-level splitting.
   - AI use: Claude (Anthropic) was used as a coding assistant for the data pipeline and
-    experiments, to pre-label candidate images (I reviewed all 278 test labels by hand, with
-    99.3% agreement), and to help draft report text, which I edited. The video and slides were
+    experiments, to pre-label candidate images (I reviewed all 278 web-test labels, 99.3% agreed;
+    all 67 own-photo labels; and all 359 borderline train/val labels, 93.6% agreed), and to help draft report text, which I edited. The video and slides were
     made without AI. [Quan: edit so this matches exactly what you did.]
 
 ## Group member contributions
