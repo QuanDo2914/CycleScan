@@ -92,10 +92,13 @@ CNN: ResNet-18, stage-B lr 3e-4, last block unfrozen, augmentation on.
   prominent, or no clear primary part), or off-topic. It was also tagged `installed` (on a bike)
   or `isolated` (product-style shot). Of 6,157 candidates, 1,281 have a clear primary part. 1,171 of
   them are used; the other 110 are isolated photos held out to keep train mostly installed. All ambiguous and off-topic images are excluded from every split.
-  [Quan: describe exactly how labels were made and checked. Every label in the manifest is marked
-  as an AI-assisted pre-label (`label_src=claude_prelabel`), and 495 of the 1,171 are marked
-  `unsure`. Say which ones you reviewed yourself, for example "I reviewed every test image and
-  every image marked unsure, and corrected N labels". Only write what you actually did.]
+  Labels were made in two steps. First an AI assistant (Claude) pre-labeled every candidate
+  using the written labeling rule, and flagged 495 borderline images as `unsure`. Then I reviewed
+  the labels by hand in a review page built for this (`tools/review_labels.py`). I checked all
+  278 test images and agreed with 276 (99.3%). The 2 disagreements were brake calipers that I
+  judged to be rear derailleurs, and no installed/isolated tag changed. The review is saved in
+  `data/label_review_test.csv`. Because the test set had already been scored once, the original
+  labels and scores are kept. Those 2 images change test accuracy by at most 2/278 = 0.7 points.
 - *Train/val/test.* One photographer's images often show the same bike or part from several
   angles, so a random per-image split would leak near-duplicates. We therefore group images by
   photographer and merge any groups that share a perceptual-hash near-duplicate (pHash,
@@ -255,8 +258,9 @@ Figure: `report/figures/v3_cv_candidates.png`.
 **Limitations.** All photos, test included, are web photos. The test set covers new
 photographers and bikes, but not photos that a user takes with a phone. The demo on our own bike
 is qualitative only, and a frozen own-photo test set is future work. brake_rotor has only 40
-development images. The labels come from one annotator, and the primary-component rule involves
-judgment in wide shots.
+development images. The labels are AI pre-labels checked by one person: the test set
+was fully reviewed by hand, but train/val labels were not all reviewed. The
+primary-component rule also involves judgment in wide shots.
 
 ## Video
 
@@ -283,10 +287,10 @@ judgment in wide shots.
   - PyTorch/torchvision (ImageNet weights), scikit-learn, scikit-image, imagehash, Gradio.
   - CS 441 course staff (TA Savya Khosla) for proposal feedback on installed training photos, the
     linear-probe middle model, test-set size, and instance-level splitting.
-  - [AI-use statement as required by course policy. For example: "Claude (Anthropic) was used as a
-    coding assistant for the data pipeline and experiments, for pre-labeling images that I then
-    reviewed, and for drafting report text, which I edited. The video and slides were made
-    without AI."]
+  - AI use: Claude (Anthropic) was used as a coding assistant for the data pipeline and
+    experiments, to pre-label candidate images (I reviewed all 278 test labels by hand, with
+    99.3% agreement), and to help draft report text, which I edited. The video and slides were
+    made without AI. [Quan: edit so this matches exactly what you did.]
 
 ## Group member contributions
 
