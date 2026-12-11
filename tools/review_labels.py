@@ -43,7 +43,7 @@ clearly primary). Untick "installed" if the part is not on a bike. Progress is k
 <button onclick="save()">Download my review (CSV)</button></header>
 {sections}
 <script>
-const ROWS={rows};const KEY="cyclescan_review_{name}";
+const ROWS={rows};const KEY="cyclescan_review_v2_{name}";
 const st=JSON.parse(localStorage.getItem(KEY)||"{{}}");
 function upd(i){{const r=ROWS[i];const c=document.getElementById("c"+i);
  const lab=document.getElementById("l"+i).value, ins=document.getElementById("k"+i).checked;
@@ -72,32 +72,64 @@ def card(i: int, r: pd.Series) -> str:
             f'<div class="n">#{i} {html.escape(Path(r.image_path).name)}</div></div>')
 
 
-def build(which: str) -> Path:
-    m = load_manifest()
+def select(m: pd.DataFrame, which: str) -> pd.DataFrame:
     if which == "test":
         df = m[m["split"] == "test"]
     else:
         df = m[m["split"].isin(["train", "val"]) & m["notes"].fillna("").str.contains("unsure")]
-    df = df.sort_values(["label", "image_path"]).reset_index(drop=True)
-    sections, i = [], 0
+    return df.sort_values(["label", "image_path"]).reset_index(drop=True)
+
+
+def page_order(df: pd.DataFrame) -> pd.DataFrame:
+    """Rows in the order the cards appear on the page (class by class, in CLASSES order)."""
+    return pd.concat([df[df["label"] == c] for c in CLASSES]).reset_index(drop=True)
+
+
+def build(which: str) -> Path:
+    df = page_order(select(load_manifest(), which))
+    sections, start = [], 0
     for c in CLASSES:
         part = df[df["label"] == c]
-        cards = []
-        for _, r in part.iterrows():
-            cards.append(card(i, r))
-            i += 1
+        cards = [card(start + j, r) for j, (_, r) in enumerate(part.iterrows())]
+        start += len(part)
         sections.append(f'<h2>{c} ({len(part)})</h2><div class="grid">{"".join(cards)}</div>')
+    # ROWS must be in exactly the same order as the cards (card i <-> ROWS[i]).
     rows = df[["image_path", "split", "label", "context"]].to_dict("records")
     out = ROOT / f"review_{which}.html"
     out.write_text(PAGE.format(name=which, n=len(df), sections="".join(sections), rows=json.dumps(rows)))
     return out
 
 
+def repair_old_order(df: pd.DataFrame, which: str) -> pd.DataFrame | None:
+    """Fix CSVs from the first page version, whose ROWS were in alphabetical label order
+    while the cards were in CLASSES order: row i of the CSV holds the answer for card i."""
+    sel = select(load_manifest(), which)
+    if len(df) != len(sel) or not (df["image_path"].to_numpy() == sel["image_path"].to_numpy()).all():
+        return None
+    cards = page_order(sel)
+    if (cards["image_path"].to_numpy() == sel["image_path"].to_numpy()).all():
+        return None  # orders agree, nothing to repair
+    fixed = pd.DataFrame({
+        "image_path": cards["image_path"], "split": cards["split"],
+        "label_before": cards["label"], "label_after": df["label_after"].to_numpy(),
+        "context_before": cards["context"], "context_after": df["context_after"].to_numpy(),
+        "reviewed_at": df["reviewed_at"].to_numpy(),
+    })
+    return fixed
+
+
 def import_csv(path: Path) -> None:
     df = pd.read_csv(path)
-    which = path.stem.replace("label_review_", "")
+    which = path.stem.replace("label_review_", "").split(" ")[0]
     dest = ROOT / "data" / f"label_review_{which}.csv"
-    shutil.copy(path, dest)
+    fixed = repair_old_order(df, which) if which in ("test", "unsure") else None
+    if fixed is not None:
+        print("This CSV came from the first version of the page, whose rows were out of order.")
+        print("Re-matched every answer to the photo it was given for (row i = card i).")
+        fixed.to_csv(dest, index=False)
+        df = fixed
+    else:
+        shutil.copy(path, dest)
     lab = df[df.label_before != df.label_after]
     ctx = df[df.context_before != df.context_after]
     print(f"Saved {dest.relative_to(ROOT)}: {len(df)} images reviewed by hand")
