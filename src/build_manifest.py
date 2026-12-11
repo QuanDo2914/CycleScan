@@ -6,6 +6,17 @@ Expected layout (one folder per physical bike, one per photo session):
     data/raw/own/<bike>/<session>/<label>/<part>/<file>.jpg   (bike has two of this part)
     data/raw/own/<bike>/<session>/<file>.jpg                  (label it later)
 
+or, sorted by part first (one folder per class, one subfolder per bike):
+
+    data/raw/own/<label>/<bike>/<file>.jpg                    (session_id = own_<bike>_s1)
+    data/raw/own/<label>/<file>.jpg                           (bike unknown: see below)
+
+When the bike is unknown, photos are grouped into bikes from the time they were taken
+(EXIF DateTimeOriginal): all such photos are sorted by time and a new group starts after a
+gap of more than BURST_GAP_MIN minutes, so a burst of shots at one bike stays together.
+This errs on the side of merging (two bikes shot close together become one group, which only
+makes confidence intervals wider, never narrower). Photos without a timestamp form one group.
+
 `<label>` is one of the 8 classes or `ambiguous`; it is used as the label for
 NEW rows only. `<part>` names one physical component when a bike has more
 than one of that class, e.g. `pedal/left/` and `pedal/right/`, or
@@ -29,9 +40,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
+from PIL import Image
 
 from src.common import (
     IMAGE_EXTENSIONS,
@@ -45,13 +58,58 @@ from src.common import (
 )
 
 
+BURST_GAP_MIN = 3.0
+
+
+def photo_time(path: Path) -> datetime | None:
+    """EXIF DateTimeOriginal (or DateTime) of a photo, if it has one."""
+    try:
+        with Image.open(path) as im:
+            exif = im.getexif()
+            raw = exif.get_ifd(0x8769).get(36867) or exif.get(306)
+        return datetime.strptime(str(raw).strip(), "%Y:%m:%d %H:%M:%S") if raw else None
+    except Exception:  # noqa: BLE001 - unreadable or no EXIF: treated as unknown time
+        return None
+
+
+def time_groups(paths: list[Path], gap_min: float = BURST_GAP_MIN) -> dict[Path, str]:
+    """Group photos into bursts by EXIF time; returns path -> group name (t01, t02, ..., or tnone)."""
+    timed = sorted((t, p) for p in paths if (t := photo_time(p)) is not None)
+    out = {p: "tnone" for p in paths}
+    group, prev = 0, None
+    for t, p in timed:
+        if prev is None or (t - prev).total_seconds() > gap_min * 60:
+            group += 1
+        out[p] = f"t{group:02d}"
+        prev = t
+    return out
+
+
 def scan_own_photos(own_dir: Path, root: Path = ROOT) -> list[dict[str, str]]:
     """Return one manifest row per image under own_dir."""
     rows: list[dict[str, str]] = []
-    for path in sorted(own_dir.rglob("*")):
-        if not path.is_file() or path.suffix.lower() not in IMAGE_EXTENSIONS:
-            continue
+    files = [p for p in sorted(own_dir.rglob("*")) if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS]
+    heic = [p for p in files if p.suffix.lower() == ".heic"]
+    if heic:
+        print(f"WARNING: {len(heic)} .heic photos cannot be read by the models. Convert them to JPEG, e.g.\n"
+              "  for f in data/raw/own/**/*.HEIC(N); do sips -s format jpeg \"$f\" --out \"${f%.*}.jpg\" && rm \"$f\"; done")
+        files = [p for p in files if p not in heic]
+    loose = [p for p in files if len(p.relative_to(own_dir).parts) == 2 and p.relative_to(own_dir).parts[0] in VALID_LABELS]
+    burst = time_groups(loose)
+    if loose:
+        sizes = pd.Series(list(burst.values())).value_counts()
+        print(f"{len(loose)} photos without a bike folder -> {len(sizes)} bike groups by time "
+              f"(gap > {BURST_GAP_MIN:g} min; sizes {sorted(sizes.tolist(), reverse=True)})")
+    for path in files:
         parts = path.relative_to(own_dir).parts
+        if parts[0] in VALID_LABELS:  # part-first layout: <label>/<bike>/<file> or <label>/<file>
+            if len(parts) == 2:
+                parts = (burst[path], "s1", parts[0], parts[1])
+            elif len(parts) == 3:
+                parts = (parts[1], "s1", parts[0], parts[2])
+            else:
+                print(f"skipping file in part-first layout: {len(parts)} levels deep")
+                continue
         if len(parts) < 3:
             print(f"skipping file outside <bike_id>/<session_id>/: {len(parts)} level(s) deep")
             continue
