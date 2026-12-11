@@ -18,7 +18,7 @@ data/test_own/<class>/ links, and saves a summary in results/<ts>_test_own/.
 Evaluate once with: python -m src.evaluate --config configs/evaluate_own.yaml
 
 Usage:
-    python -m src.add_test_own --config configs/split.yaml [--dry-run]
+    python -m src.add_test_own --config configs/test_own.yaml [--dry-run]
 """
 
 from __future__ import annotations
@@ -82,7 +82,7 @@ def main() -> None:
     reused = bikes_already_used(df, mask)
     if reused:
         raise SystemExit(f"these bikes already have photos in train/val/test: {reused}")
-    report, fails = check_test_set(df, mask, cfg["test_minimums"])
+    report, fails = check_test_set(df, mask, cfg.get("test_own_minimums", cfg["test_minimums"]))
     print(f"test_own candidates: {report['images']} images, {report['bikes']} bikes")
     print(f"{'class':<16}{'images':>7}{'bikes':>7}{'parts':>7}{'max_part':>9}")
     for c, r in report["per_class"].items():

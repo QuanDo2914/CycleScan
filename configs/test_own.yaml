@@ -1,0 +1,15 @@
+# test_own: a small second frozen test set of Quan's own photos (decided Dec 11).
+# The web test set already meets the TA's 30-per-class rule, so test_own is a supplementary
+# real-world check of the final models. Its minimums are lower than the web test set's.
+seed: 441
+phash_threshold: 6
+test_minimums:            # web test set (unchanged, for reference)
+  bikes: 5
+  images_per_class: 30
+  parts_per_class: 3
+  max_part_share: 0.34
+test_own_minimums:
+  bikes: 2                # distinct own bikes
+  images_per_class: 10
+  parts_per_class: 2      # e.g. the same class on two bikes, or left/right pedal
+  max_part_share: 0.75    # no single physical part supplies more than 3/4 of a class

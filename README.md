@@ -124,7 +124,7 @@ python -m src.cv_significance --config configs/cv_significance.yaml   # paired M
 **5. Final test on my own photos**
 
 ```bash
-python -m src.add_test_own --config configs/split.yaml
+python -m src.add_test_own --config configs/test_own.yaml
 python -m src.evaluate --config configs/evaluate_own.yaml
 ```
 
