@@ -1,0 +1,12 @@
+# One-time evaluation on test_own (your own photos), after src.add_test_own froze it.
+# Run dirs are the v3 models, picked by the rule in report/v3_plan.md (5-fold grouped CV on
+# train+val, never a test set): fine-tuned ConvNeXt-T (CV 0.891, with flip TTA), the frozen
+# ConvNeXt-T probe on the same backbone (0.857), and the v2 HOG + SVM (0.411).
+split: test_own
+seed: 441
+alpha: 0.05
+timing_images: 50
+runs:
+  hog_svm: results/20261206-154322_hog_svm_v2
+  linear_probe: results/20261206-175203_linear_probe_v3_convnext_tiny
+  cnn_transfer: results/20261206-175717_cnn_transfer_v3_convnext_tiny

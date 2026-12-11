@@ -17,6 +17,24 @@
       "model": "cnn_transfer",
       "run_dir": "results/20261206-010446_cnn_transfer",
       "split": "test"
+    },
+    {
+      "eval_dir": "results/20261211-161615_evaluate_test_own",
+      "model": "hog_svm",
+      "run_dir": "results/20261206-154322_hog_svm_v2",
+      "split": "test_own"
+    },
+    {
+      "eval_dir": "results/20261211-161615_evaluate_test_own",
+      "model": "linear_probe",
+      "run_dir": "results/20261206-175203_linear_probe_v3_convnext_tiny",
+      "split": "test_own"
+    },
+    {
+      "eval_dir": "results/20261211-161615_evaluate_test_own",
+      "model": "cnn_transfer",
+      "run_dir": "results/20261206-175717_cnn_transfer_v3_convnext_tiny",
+      "split": "test_own"
     }
   ]
 }

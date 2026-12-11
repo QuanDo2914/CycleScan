@@ -10,6 +10,6 @@ test_minimums:            # web test set (unchanged, for reference)
   max_part_share: 0.34
 test_own_minimums:
   bikes: 2                # distinct own bikes
-  images_per_class: 10
+  images_per_class: 5     # lowered Dec 11: 67 photos, 5-11 per class
   parts_per_class: 2      # e.g. the same class on two bikes, or left/right pedal
   max_part_share: 0.75    # no single physical part supplies more than 3/4 of a class

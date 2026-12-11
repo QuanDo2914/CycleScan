@@ -1,0 +1,79 @@
+{
+  "mcnemar_holm": {
+    "hog_svm_vs_cnn_transfer": {
+      "a_right_b_wrong": 1,
+      "a_wrong_b_right": 39,
+      "p_holm": 2.2373569663614035e-10,
+      "p_raw": 7.457856554538012e-11,
+      "p_value": 7.457856554538012e-11,
+      "significant": true
+    },
+    "hog_svm_vs_linear_probe": {
+      "a_right_b_wrong": 1,
+      "a_wrong_b_right": 37,
+      "p_holm": 5.675246939063072e-10,
+      "p_raw": 2.837623469531536e-10,
+      "p_value": 2.837623469531536e-10,
+      "significant": true
+    },
+    "linear_probe_vs_cnn_transfer": {
+      "a_right_b_wrong": 1,
+      "a_wrong_b_right": 3,
+      "p_holm": 0.625,
+      "p_raw": 0.625,
+      "p_value": 0.625,
+      "significant": false
+    }
+  },
+  "models": {
+    "cnn_transfer": {
+      "accuracy": 0.9552238805970149,
+      "accuracy_ci95": [
+        0.8985507246376812,
+        1.0
+      ],
+      "macro_f1": 0.9405323971693941,
+      "macro_f1_ci95": [
+        0.8420920088683246,
+        1.0
+      ],
+      "median_ms_per_image_cpu": 789.78,
+      "n_misclassified": 3,
+      "run_dir": "results/20261206-175717_cnn_transfer_v3_convnext_tiny"
+    },
+    "hog_svm": {
+      "accuracy": 0.3880597014925373,
+      "accuracy_ci95": [
+        0.27135927505330487,
+        0.5
+      ],
+      "macro_f1": 0.3399456752397929,
+      "macro_f1_ci95": [
+        0.2082670769394714,
+        0.44682937360147146
+      ],
+      "median_ms_per_image_cpu": 53.6,
+      "n_misclassified": 41,
+      "run_dir": "results/20261206-154322_hog_svm_v2"
+    },
+    "linear_probe": {
+      "accuracy": 0.9253731343283582,
+      "accuracy_ci95": [
+        0.8571428571428571,
+        0.9848484848484849
+      ],
+      "macro_f1": 0.9128188117352204,
+      "macro_f1_ci95": [
+        0.7897006459635136,
+        0.9761904761904762
+      ],
+      "median_ms_per_image_cpu": 433.66,
+      "n_misclassified": 5,
+      "run_dir": "results/20261206-175203_linear_probe_v3_convnext_tiny"
+    }
+  },
+  "n_images": 67,
+  "n_parts": 63,
+  "seed": 441,
+  "split": "test_own"
+}

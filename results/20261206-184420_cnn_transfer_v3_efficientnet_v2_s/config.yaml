@@ -1,0 +1,22 @@
+# v3 step 2 (report/v3_plan.md): fine-tuned efficientnet_v2_s, v2 recipe (class-weighted loss won
+# the v2 ablation), same 5 grouped folds; TTA (h-flip) scored inside the same CV.
+# Chosen for fine-tuning by the step-1 probe ranking (results/*_linear_probe_v3_*).
+experiment: cnn_transfer_v3_efficientnet_v2_s
+backbone: efficientnet_v2_s
+seed: 441
+cv_folds: 5
+batch_size: 32
+weight_decay: 0.0001
+rrc_min_scale: 0.35
+tta_options: [false, true]
+stage_a:
+  lr: 0.001
+  epochs: 6
+stage_b:
+  max_epochs: 20
+  head_lr_mult: 10
+grid:
+  lr_b: [0.00003, 0.0001]
+  unfreeze_blocks: [1]
+  label_smoothing: [0.0]
+  sampler: [weighted]
