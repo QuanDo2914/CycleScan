@@ -113,6 +113,13 @@ CNN: ResNet-18, stage-B lr 3e-4, last block unfrozen, augmentation on.
     pairs across splits.
   - **v2/v3:** two more collection rounds added 171 photos to train/val only. Those 893
     development images were then used for 5-fold grouped cross-validation.
+  - **Second test set, `test_own` (our own phone photos):** 67 photos of parts on parked bikes
+    (a public bike rack, plus one bike at home), 5 to 11 per class, taken on Dec 11 after all
+    models were final. Bike identity was not recorded while shooting, so photos were grouped into
+    55 bikes by appearance (photos that might show the same bike were merged), which gives 63
+    distinct physical parts. I confirmed all 67 labels by hand (no changes,
+    `data/label_review_own.csv`). The set was frozen with `src/add_test_own.py`, which checks
+    for near-duplicates of any training image, and each model was scored on it once.
 
 | Class | Train (installed %) | Val | Test | Test photographers |
 |---|---|---|---|---|
@@ -143,7 +150,9 @@ CNN: ResNet-18, stage-B lr 3e-4, last block unfrozen, augmentation on.
    from a test photographer, or a near-duplicate of a test image, was dropped automatically using
    file hashes only, without ever opening the test images. A registry in `results/test_registry.json`
    lets each model be scored on the test set once, and the evaluation script refuses a second run.
-5. *Full provenance.* Every image has its source URL, creator and license in the manifest, so the
+5. *Two independent test sets.* A web test set of new photographers, plus our own phone photos
+   of bikes on a public rack, taken after the models were final. This matches the real use case.
+6. *Full provenance.* Every image has its source URL, creator and license in the manifest, so the
    dataset can be rebuilt and attributed. The data card is in `docs/DATA.md`.
 
 ## Experiments & Analysis
@@ -213,6 +222,28 @@ ViT-B/16 0.820, ConvNeXt-T 0.857. Fine-tuned: ConvNeXt-T 0.891, EfficientNetV2-S
 ConvNeXt-T at 288 px 0.885. Imbalance handling: balanced sampling 0.825 vs weighted loss 0.828.
 Figure: `report/figures/v3_cv_candidates.png`.
 
+*Final test of the selected v3 models on our own photos (`test_own`, 67 images, 63 parts,
+each model evaluated once; `results/20261211-161615_evaluate_test_own`).*
+
+| Model | Accuracy [95% CI] | Macro-F1 [95% CI] | CPU ms/image* |
+|---|---|---|---|
+| HOG + SVM (v2) | 0.388 [0.271, 0.500] | 0.340 [0.208, 0.447] | 53.6 |
+| Linear probe, ConvNeXt-T | 0.925 [0.857, 0.985] | 0.913 [0.790, 0.976] | 433.7 |
+| **Fine-tuned ConvNeXt-T** | **0.955** [0.899, 1.000] | **0.941** [0.842, 1.000] | 789.8 |
+
+| test_own comparison (exact McNemar) | A right / B right | Holm p | Significant |
+|---|---|---|---|
+| HOG + SVM vs ConvNeXt-T probe | 1 / 37 | 5.7e-10 | yes |
+| HOG + SVM vs fine-tuned ConvNeXt-T | 1 / 39 | 2.2e-10 | yes |
+| ConvNeXt-T probe vs fine-tuned ConvNeXt-T | 1 / 3 | 0.63 | no |
+
+\*Median per image on CPU with one thread, including decoding the full-resolution (12 MP) phone
+photo. The fine-tuned model runs two forward passes (flip TTA). These times are not comparable to
+the v1 times, which were measured on smaller web images.
+
+The fine-tuned ConvNeXt-T got 64 of 67 own photos right. Its three errors: two brake calipers
+(predicted as brake rotor and rear derailleur) and one wide handlebar shot (predicted as saddle).
+
 **Conclusions.**
 
 - **Pretrained features are the biggest factor.** Both pretrained models beat HOG + SVM by more than
@@ -222,8 +253,10 @@ Figure: `report/figures/v3_cv_candidates.png`.
 - **Fine-tuning helps, by a smaller margin.** On test, the fine-tuned ResNet-18 is best (0.802
   accuracy, 0.795 macro-F1), but its lead over the probe is not significant (p = 0.30; the
   models disagree on only 46 images). With the larger CV evaluation (643 paired images), the
-  fine-tuned ConvNeXt-T beats its own probe significantly (p = 0.008). Fine-tuning gives a
-  real gain of about 3 points that the 278-image test set was too small to detect.
+  fine-tuned ConvNeXt-T beats its own probe significantly (p = 0.008). On our own photos it is
+  again ahead (0.955 vs 0.925 accuracy), but with only 4 disagreements that is not significant
+  (p = 0.63). Fine-tuning gives a real gain of about 3 points that the two test sets are too
+  small to confirm on their own.
 - **A better backbone matters more than tuning.** The ten ResNet-18 fine-tuning configurations
   all fall within 0.807 to 0.828, and the imbalance method makes no difference. Switching to
   ConvNeXt-T adds about 6 points, which is significant.
@@ -231,14 +264,19 @@ Figure: `report/figures/v3_cv_candidates.png`.
   calipers, so close-ups show both. Wide handlebar shots include the saddle. Pedal is the weakest
   test class (F1 0.553, 12 of the 30 images that all three models got wrong). After more pedal data
   was added, pedal reached 0.875 out-of-fold F1 with v3.
-- **Final approach.** We choose the fine-tuned CNN. ResNet-18 is the test-validated model
-  (0.802 accuracy, which meets the 80% target from the proposal). The fine-tuned ConvNeXt-T is
-  the best development model and powers the demo app. Its CV score is an estimate, not a held-out
-  test score.
+- **Final approach.** We choose the fine-tuned CNN. The v1 model (ResNet-18) reached 0.802
+  accuracy on the web test set. The final v3 model (ConvNeXt-T) reached 0.955 accuracy
+  [0.899, 1.000] on our own phone photos, which is well above the 80% target from the proposal.
+  This is the model the demo app runs. The two test sets differ (web photos vs. our own close-ups),
+  so their scores should not be compared directly. The own-photo set is small, so its intervals
+  are wide.
 
 **Experimental Thoroughness and Innovation.**
 
-1. *A test set that can only be used once.* Each model's test evaluation is written to a registry,
+1. *Two test sets, each usable only once.* After the web test set had been used, all later
+   improvements were judged only by CV, and the final models were then tested once on fresh
+   photos of our own.
+   *A one-time registry:* Each model's test evaluation is written to a registry,
    and the evaluation script refuses a second run. All tuning, early stopping and model selection
    used validation or CV only.
 2. *Statistics that account for grouped data.* Bootstrap CIs resample photographer groups, and
@@ -255,9 +293,10 @@ Figure: `report/figures/v3_cv_candidates.png`.
 6. *Reproducibility.* Fixed seed 441, one YAML config per experiment, and every number in this
    report traceable to a `results/` folder (config, metrics JSON, predictions CSV).
 
-**Limitations.** All photos, test included, are web photos. The test set covers new
-photographers and bikes, but not photos that a user takes with a phone. The demo on our own bike
-is qualitative only, and a frozen own-photo test set is future work. brake_rotor has only 40
+**Limitations.** Training data is web photos only. The own-photo test set is small (67 images,
+5 to 11 per class; brake_caliper has only 5). Its photos come from one bike rack on one day, and
+bike identity was inferred from appearance, so its confidence intervals are wide and may still be
+somewhat optimistic. brake_rotor has only 40
 development images. The labels are AI pre-labels checked by one person: the test set
 was fully reviewed by hand, but train/val labels were not all reviewed. The
 primary-component rule also involves judgment in wide shots.
