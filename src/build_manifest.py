@@ -92,7 +92,7 @@ def scan_own_photos(own_dir: Path, root: Path = ROOT) -> list[dict[str, str]]:
     heic = [p for p in files if p.suffix.lower() == ".heic"]
     if heic:
         print(f"WARNING: {len(heic)} .heic photos cannot be read by the models. Convert them to JPEG, e.g.\n"
-              "  for f in data/raw/own/**/*.HEIC(N); do sips -s format jpeg \"$f\" --out \"${f%.*}.jpg\" && rm \"$f\"; done")
+              "  for f in data/raw/own/**/*.HEIC(N); do sips -s format jpeg \"$f\" --out \"${f%.*}.jpg\" && mkdir -p ~/heic_originals && mv \"$f\" ~/heic_originals/; done")
         files = [p for p in files if p not in heic]
     loose = [p for p in files if len(p.relative_to(own_dir).parts) == 2 and p.relative_to(own_dir).parts[0] in VALID_LABELS]
     burst = time_groups(loose)
