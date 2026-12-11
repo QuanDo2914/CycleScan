@@ -118,6 +118,7 @@ python -m src.error_analysis --eval-dir results/<timestamp>_evaluate_test --shee
 python -m src.split --config configs/split.yaml --append          # add new photos to train/val only
 python -m src.cnn_transfer --config configs/cnn_transfer_v3_convnext_tiny.yaml
 python -m src.linear_probe --config configs/linear_probe_v3_convnext_tiny.yaml
+python -m src.cv_significance --config configs/cv_significance.yaml   # paired McNemar + group bootstrap on CV predictions
 ```
 
 **5. Final test on my own photos**

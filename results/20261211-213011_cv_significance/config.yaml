@@ -1,0 +1,19 @@
+# Paired significance on saved out-of-fold (OOF) predictions: no test data, no retraining.
+# Same 893 development images and 5 grouped folds for every run, so predictions are paired.
+seed: 441
+alpha: 0.05
+n_boot: 2000
+subset: installed   # matches the CV selection metric (installed photos only)
+runs:
+  hog_svm_v2: results/20261206-154322_hog_svm_v2
+  linear_probe_v3_convnext_tiny: results/20261206-175203_linear_probe_v3_convnext_tiny
+  cnn_transfer_v3_convnext_tiny: results/20261206-175717_cnn_transfer_v3_convnext_tiny
+  linear_probe_v2_resnet18: results/20261206-154435_linear_probe_v2
+  cnn_transfer_v2_resnet18: results/20261206-154458_cnn_transfer_v2
+# Pairs tested, Holm-corrected together. The first three are the v3 model ladder
+# (1 vs 2, 2 vs 3, 1 vs 3); the last asks whether the v3 backbone beat the v2 one.
+pairs:
+  - [hog_svm_v2, linear_probe_v3_convnext_tiny]
+  - [linear_probe_v3_convnext_tiny, cnn_transfer_v3_convnext_tiny]
+  - [hog_svm_v2, cnn_transfer_v3_convnext_tiny]
+  - [cnn_transfer_v2_resnet18, cnn_transfer_v3_convnext_tiny]
