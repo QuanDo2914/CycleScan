@@ -30,7 +30,17 @@ The main metric is macro-F1 (classes are imbalanced), with accuracy reported as 
 
 ## ML Approach
 
-**Approach design.** The project compares three models of increasing capacity. All three use
+**Approach design.** The project compares three models of increasing capacity
+(Figure: `report/figures/model_ladder.png`).
+
+*Design rationale.* The task has two difficulties: parts vary widely in appearance, and a
+close-up of one part usually shows a neighboring part too. With only about 900 labeled images,
+training a CNN from scratch would overfit, so the sensible choices are hand-made features or
+transfer from ImageNet. The three models form a ladder, so that each step changes one thing:
+HOG + SVM tests whether shape alone is enough. The linear probe swaps in pretrained features and
+keeps a linear classifier. The fine-tuned CNN then lets those features adapt to bicycles. Because
+consecutive models differ in only one way, any gain can be attributed to that change.
+ All three use
 the same images, splits and selection metric (validation macro-F1).
 
 - **Model 1, HOG + SVM (baseline).** Each image is converted to grayscale, center-cropped to a
@@ -77,7 +87,11 @@ CNN: ResNet-18, stage-B lr 3e-4, last block unfrozen, augmentation on.
    sampling, horizontal-flip test-time augmentation was scored inside the CV, and the number of
    fine-tuning epochs was chosen by CV, smoothed over 3 epochs, rather than by noisy early
    stopping.
-4. *A working application.* A Gradio app (`python -m src.app`, `--lan` for a phone on the same
+4. *An "I'm not sure" option, chosen without test data.* The app should say when it isn't
+   sure rather than guess. We choose a confidence threshold on the CV predictions only: the lowest
+   threshold that gives 95% accuracy on the photos it answers. We then apply that threshold,
+   unchanged, to the own-photo test set (results in Experiments).
+5. *A working application.* A Gradio app (`python -m src.app`, `--lan` for a phone on the same
    network) runs the selected model offline. It shows the predicted part, a one-line
    explanation, and the confidence for every class.
 
@@ -105,6 +119,8 @@ CNN: ResNet-18, stage-B lr 3e-4, last block unfrozen, augmentation on.
   (2.6% of the 893 development images) were left as they were in training, because retraining
   after both test sets had been used would make those test results no longer clean. So the
   training labels contain a small, measured amount of noise.
+- *Overview figure:* `report/figures/data_overview.png` (curation funnel, and images per
+  class by split and installed/isolated context).
 - *Train/val/test.* One photographer's images often show the same bike or part from several
   angles, so a random per-image split would leak near-duplicates. We therefore group images by
   photographer and merge any groups that share a perceptual-hash near-duplicate (pHash,
@@ -246,6 +262,18 @@ each model evaluated once; `results/20261211-161615_evaluate_test_own`).*
 \*Median per image on CPU with one thread, including decoding the full-resolution (12 MP) phone
 photo. The fine-tuned model runs two forward passes (flip TTA). These times are not comparable to
 the v1 times, which were measured on smaller web images.
+
+*Answering only when confident (selective prediction; `results/20261211-222751_selective`,
+figure `report/figures/selective_prediction.png`).* On the CV predictions (643 installed photos),
+the lowest threshold that reaches 95% accuracy on answered photos is a top-class probability of
+0.66. It answers 89% of photos at 95.1% accuracy, compared with 90.2% when answering everything.
+Applied unchanged to the own-photo set, it answers 64 of 67 (96%) at 95.3% accuracy. Here it did
+not help: the 3 photos it set aside were correct, and the 3 errors were all made with high
+confidence. With only 3 errors this is weak evidence, but it is consistent with the error
+analysis. The remaining mistakes are confident confusions between neighboring parts (a caliper
+next to its rotor, a handlebar next to a saddle), not uncertain guesses. So a confidence
+threshold alone can't fix them, and locating the primary part (detection or cropping) is the
+natural next step.
 
 The fine-tuned ConvNeXt-T got 64 of 67 own photos right. Its three errors: two brake calipers
 (predicted as brake rotor and rear derailleur) and one wide handlebar shot (predicted as saddle).

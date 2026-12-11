@@ -1,0 +1,9 @@
+# "Not sure" option (selective prediction) for the final model.
+# The confidence threshold is chosen on cross-validation (out-of-fold) predictions only,
+# then applied unchanged to the saved test_own predictions. No test data is used to choose it.
+target_accuracy: 0.95      # pick the lowest threshold whose CV accuracy on answered images is >= this
+subset: installed          # CV photos used for the choice (matches the test condition)
+cv_run: results/20261206-175717_cnn_transfer_v3_convnext_tiny
+test_runs:
+  test_own: results/20261211-161615_evaluate_test_own/cnn_transfer_predictions.csv
+app_thresholds: [0.5, 0.8] # the demo app's "Not sure" and "Confident" cut-offs, reported for reference
