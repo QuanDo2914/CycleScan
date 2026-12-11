@@ -7,6 +7,7 @@ copies that CSV to data/label_review_<set>.csv and prints a summary for the repo
 Usage (from the repo root):
     python tools/review_labels.py --set test        # writes review_test.html and opens it
     python tools/review_labels.py --set unsure      # train/val images flagged "unsure"
+    python tools/review_labels.py --set own         # your own photos, before freezing test_own
     python tools/review_labels.py --import ~/Downloads/label_review_test.csv
 """
 
@@ -75,6 +76,8 @@ def card(i: int, r: pd.Series) -> str:
 def select(m: pd.DataFrame, which: str) -> pd.DataFrame:
     if which == "test":
         df = m[m["split"] == "test"]
+    elif which == "own":  # own photos not yet frozen into test_own
+        df = m[(m["source"] == "own") & m["label"].isin(CLASSES) & (m["split"].fillna("") == "")]
     else:
         df = m[m["split"].isin(["train", "val"]) & m["notes"].fillna("").str.contains("unsure")]
     return df.sort_values(["label", "image_path"]).reset_index(drop=True)
@@ -122,7 +125,7 @@ def import_csv(path: Path) -> None:
     df = pd.read_csv(path)
     which = path.stem.replace("label_review_", "").split(" ")[0]
     dest = ROOT / "data" / f"label_review_{which}.csv"
-    fixed = repair_old_order(df, which) if which in ("test", "unsure") else None
+    fixed = repair_old_order(df, which) if which in ("test", "unsure", "own") else None
     if fixed is not None:
         print("This CSV came from the first version of the page, whose rows were out of order.")
         print("Re-matched every answer to the photo it was given for (row i = card i).")
@@ -142,7 +145,7 @@ def import_csv(path: Path) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--set", choices=["test", "unsure"])
+    ap.add_argument("--set", choices=["test", "unsure", "own"])
     ap.add_argument("--import", dest="imp", type=Path)
     a = ap.parse_args()
     if a.imp:
