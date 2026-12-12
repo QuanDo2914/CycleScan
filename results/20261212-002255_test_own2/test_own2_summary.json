@@ -1,0 +1,55 @@
+{
+  "bikes": 8,
+  "images": 12,
+  "non_installed": 0,
+  "per_class": {
+    "brake_caliper": {
+      "bikes": 5,
+      "images": 6,
+      "max_part_share": 0.333,
+      "parts": 5
+    },
+    "brake_rotor": {
+      "bikes": 2,
+      "images": 3,
+      "max_part_share": 0.667,
+      "parts": 2
+    },
+    "cassette": {
+      "bikes": 0,
+      "images": 0,
+      "max_part_share": 0.0,
+      "parts": 0
+    },
+    "crankset": {
+      "bikes": 0,
+      "images": 0,
+      "max_part_share": 0.0,
+      "parts": 0
+    },
+    "handlebar": {
+      "bikes": 0,
+      "images": 0,
+      "max_part_share": 0.0,
+      "parts": 0
+    },
+    "pedal": {
+      "bikes": 3,
+      "images": 3,
+      "max_part_share": 0.333,
+      "parts": 3
+    },
+    "rear_derailleur": {
+      "bikes": 0,
+      "images": 0,
+      "max_part_share": 0.0,
+      "parts": 0
+    },
+    "saddle": {
+      "bikes": 0,
+      "images": 0,
+      "max_part_share": 0.0,
+      "parts": 0
+    }
+  }
+}

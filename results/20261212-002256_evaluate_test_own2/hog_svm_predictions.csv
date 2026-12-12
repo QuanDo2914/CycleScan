@@ -1,0 +1,13 @@
+image_path,label,part_id,context,pred,correct,score_cassette,score_rear_derailleur,score_crankset,score_brake_caliper,score_brake_rotor,score_pedal,score_saddle,score_handlebar
+data/raw/own/brake_caliper/m2_6601/IMG_6601.jpeg,brake_caliper,own_m2_6601_brake_caliper,installed,brake_caliper,True,4.11544,6.20306,1.79676,7.27708,-0.25683,2.84314,0.75624,5.20084
+data/raw/own/brake_caliper/m2_6603/IMG_6603.jpeg,brake_caliper,own_m2_6603_brake_caliper,installed,handlebar,False,0.7516,1.83043,5.18731,6.23492,-0.25944,3.97458,2.832,7.27684
+data/raw/own/brake_caliper/m2_dark/IMG_6599.jpeg,brake_caliper,own_m2_dark_brake_caliper,installed,rear_derailleur,False,3.01461,7.26397,4.0954,1.81797,-0.26241,5.18773,0.77579,6.19538
+data/raw/own/brake_caliper/m2_nex/IMG_6596.jpeg,brake_caliper,own_m2_nex_brake_caliper,installed,crankset,False,1.85513,6.22191,7.24948,5.1313,0.79831,3.99039,2.83533,-0.23263
+data/raw/own/brake_caliper/m2_red/IMG_6600.jpeg,brake_caliper,own_m2_red_brake_caliper,installed,brake_caliper,True,5.20991,6.2204,4.17094,7.23693,1.86558,0.81463,-0.27941,2.98329
+data/raw/own/brake_caliper/m2_red/IMG_6602.jpeg,brake_caliper,own_m2_red_brake_caliper,installed,brake_caliper,True,1.84825,6.25191,2.8082,7.26604,-0.28411,4.17564,5.17598,0.81053
+data/raw/own/brake_rotor/m2_dark/IMG_6597.jpeg,brake_rotor,own_m2_dark_brake_rotor,installed,brake_rotor,True,5.06394,4.17468,6.2644,1.85067,7.26189,2.87162,-0.27506,0.75722
+data/raw/own/brake_rotor/m2_dark/IMG_6598.jpeg,brake_rotor,own_m2_dark_brake_rotor,installed,brake_rotor,True,5.11963,4.14238,6.23807,0.80885,7.24731,2.9915,-0.27365,1.86008
+data/raw/own/brake_rotor/m2_nex/IMG_6595.jpeg,brake_rotor,own_m2_nex_brake_rotor,installed,brake_rotor,True,5.23099,3.14833,6.26632,1.74992,7.26405,4.21088,0.73112,-0.28117
+data/raw/own/pedal/m2_6604/IMG_6604.jpeg,pedal,own_m2_6604_pedal,installed,brake_caliper,False,2.89013,6.06754,5.04706,7.27721,2.87335,-0.212,1.79797,1.83607
+data/raw/own/pedal/m2_6605/IMG_6605.jpeg,pedal,own_m2_6605_pedal,installed,crankset,False,0.87516,6.17103,7.24858,3.97508,3.94493,0.81017,3.94165,0.79616
+data/raw/own/pedal/m2_6606/IMG_6606.jpeg,pedal,own_m2_6606_pedal,installed,crankset,False,5.19214,6.26205,7.24936,1.77033,-0.24633,4.1848,2.82243,0.74869
