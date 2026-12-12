@@ -408,7 +408,7 @@ def append_new(df: pd.DataFrame, cfg: dict, run_dir: Path) -> pd.DataFrame:
     pairs = near_duplicate_pairs(hashes, cfg["phash_threshold"])
     groups = build_groups(usable, pairs)
 
-    old = usable["split"].isin(["train", "val", "test", "test_own"])
+    old = usable["split"].isin(["train", "val", "test", "test_own", "test_own2"])
     group_split = usable[old].groupby(groups[old])["split"].agg(lambda s: sorted(set(s)))
     split = usable["split"].copy()
     excluded = []
@@ -416,7 +416,7 @@ def append_new(df: pd.DataFrame, cfg: dict, run_dir: Path) -> pd.DataFrame:
         g = groups[idx]
         if g in group_split.index:
             ss = group_split[g]
-            if "test" in ss or "test_own" in ss:
+            if "test" in ss or "test_own" in ss or "test_own2" in ss:
                 excluded.append(idx)
             elif len(ss) == 1:
                 split[idx] = ss[0]

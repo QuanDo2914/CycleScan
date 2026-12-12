@@ -33,29 +33,32 @@ from src.common import CLASSES, DATA_DIR, ROOT, load_config, load_manifest, make
 from src.split import check_test_set, compute_phashes, near_duplicate_pairs
 
 
+USED = ["train", "val", "test", "test_own", "test_own2"]
+
+
 def candidates(df: pd.DataFrame) -> pd.Series:
     """Rows that may join test_own."""
     return (df["source"] == "own") & df["label"].isin(CLASSES) & (df["context"] == "installed") & (df["split"] == "")
 
 
 def bikes_already_used(df: pd.DataFrame, mask: pd.Series) -> list[str]:
-    used = set(df.loc[df["split"].isin(["train", "val", "test"]), "bike_id"])
+    used = set(df.loc[df["split"].isin(USED), "bike_id"])
     return sorted(set(df.loc[mask, "bike_id"]) & used)
 
 
 def leaks(df: pd.DataFrame, mask: pd.Series, threshold: int) -> list[tuple[str, str, int]]:
     """Near-duplicate pairs between a test_own candidate and an image already in a split."""
     own = set(df.loc[mask, "image_path"])
-    rest = set(df.loc[df["split"].isin(["train", "val", "test"]), "image_path"])
+    rest = set(df.loc[df["split"].isin(USED), "image_path"])
     pairs = near_duplicate_pairs(compute_phashes(sorted(own | rest)), threshold)
     return [(a, b, d) for a, b, d in pairs if (a in own) != (b in own)]
 
 
-def materialize_own(df: pd.DataFrame) -> None:
-    out = DATA_DIR / "test_own"
+def materialize_own(df: pd.DataFrame, name: str) -> None:
+    out = DATA_DIR / name
     if out.exists():
-        raise SystemExit("data/test_own/ already exists: test_own is frozen")
-    for row in df[df["split"] == "test_own"].itertuples():
+        raise SystemExit(f"data/{name}/ already exists: {name} is frozen")
+    for row in df[df["split"] == name].itertuples():
         src = ROOT / row.image_path
         dst = out / row.label / f"{row.bike_id}__{src.name}"
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -73,8 +76,11 @@ def main() -> None:
     problems = validate_manifest(df)
     if problems:
         raise SystemExit(f"fix the manifest first: {problems[:5]}")
-    if (df["split"] == "test_own").any():
-        raise SystemExit("test_own already exists in the manifest: it is frozen")
+    name = cfg.get("split_name", "test_own")  # test_own2: a later, separately scored batch
+    if name not in ("test_own", "test_own2"):
+        raise SystemExit(f"unknown split_name {name}")
+    if (df["split"] == name).any():
+        raise SystemExit(f"{name} already exists in the manifest: it is frozen")
     mask = candidates(df)
     if not mask.any():
         raise SystemExit("no labeled, installed own photos without a split; run build_manifest and label them first")
@@ -83,7 +89,7 @@ def main() -> None:
     if reused:
         raise SystemExit(f"these bikes already have photos in train/val/test: {reused}")
     report, fails = check_test_set(df, mask, cfg.get("test_own_minimums", cfg["test_minimums"]))
-    print(f"test_own candidates: {report['images']} images, {report['bikes']} bikes")
+    print(f"{name} candidates: {report['images']} images, {report['bikes']} bikes")
     print(f"{'class':<16}{'images':>7}{'bikes':>7}{'parts':>7}{'max_part':>9}")
     for c, r in report["per_class"].items():
         print(f"{c:<16}{r['images']:>7}{r['bikes']:>7}{r['parts']:>7}{r['max_part_share']:>9.0%}")
@@ -101,13 +107,13 @@ def main() -> None:
     if fails:
         raise SystemExit("collect more photos until the minimums are met (or ask Quan to accept a smaller test_own)")
 
-    run_dir = make_run_dir("test_own")
+    run_dir = make_run_dir(name)
     shutil.copy(args.config, run_dir / "config.yaml")
-    df.loc[mask, "split"] = "test_own"
+    df.loc[mask, "split"] = name
     save_manifest(df)
-    materialize_own(df)
-    write_json(report, run_dir / "test_own_summary.json")
-    print(f"test_own frozen; summary in {os.path.relpath(run_dir, ROOT)}")
+    materialize_own(df, name)
+    write_json(report, run_dir / f"{name}_summary.json")
+    print(f"{name} frozen; summary in {os.path.relpath(run_dir, ROOT)}")
 
 
 if __name__ == "__main__":

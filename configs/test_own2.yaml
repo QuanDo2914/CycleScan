@@ -1,0 +1,16 @@
+# test_own2: 12 more own photos taken the evening of Dec 11, AFTER test_own was frozen and scored.
+# Frozen and scored once on their own, then pooled with test_own from saved predictions
+# (src/pool_eval.py). Only brake_caliper, brake_rotor and pedal, so no per-class minimum.
+split_name: test_own2
+seed: 441
+phash_threshold: 6
+test_minimums:
+  bikes: 5
+  images_per_class: 30
+  parts_per_class: 3
+  max_part_share: 0.34
+test_own_minimums:
+  bikes: 2
+  images_per_class: 0
+  parts_per_class: 0
+  max_part_share: 1.0

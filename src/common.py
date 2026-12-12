@@ -30,7 +30,7 @@ CLASSES: list[str] = [
 ]
 AMBIGUOUS = "ambiguous"
 VALID_LABELS: set[str] = set(CLASSES) | {AMBIGUOUS}
-SPLITS: list[str] = ["train", "val", "test", "test_own"]
+SPLITS: list[str] = ["train", "val", "test", "test_own", "test_own2"]
 CONTEXTS: set[str] = {"installed", "isolated"}
 
 MANIFEST_COLUMNS: list[str] = [

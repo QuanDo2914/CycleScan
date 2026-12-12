@@ -15,7 +15,7 @@ from PIL import Image, ImageOps
 from src.common import CLASSES, ROOT, load_manifest
 
 DEV_SPLITS = {"train", "val"}
-TEST_SPLITS = {"test", "test_own"}
+TEST_SPLITS = {"test", "test_own", "test_own2"}
 LABEL_TO_IDX = {c: i for i, c in enumerate(CLASSES)}
 
 
