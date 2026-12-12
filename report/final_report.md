@@ -142,6 +142,11 @@ CNN: ResNet-18, stage-B lr 3e-4, last block unfrozen, augmentation on.
     distinct physical parts. I confirmed all 67 labels by hand (no changes,
     `data/label_review_own.csv`). The set was frozen with `src/add_test_own.py`, which checks
     for near-duplicates of any training image, and each model was scored on it once.
+  - **`test_own2`:** 12 more own photos taken that evening, after `test_own` had been scored, to
+    strengthen the smallest classes (6 brake calipers, 4 of them rim brakes; 3 rotors; 3 pedals).
+    They were labeled and checked the same way (no changes), frozen as a separate split, and
+    scored once. Both sets are then pooled from their saved predictions (79 photos, 73 parts,
+    8 to 11 per class), with nothing re-run.
 
 | Class | Train (installed %) | Val | Test | Test photographers |
 |---|---|---|---|---|
@@ -275,7 +280,21 @@ next to its rotor, a handlebar next to a saddle), not uncertain guesses. So a co
 threshold alone can't fix them, and locating the primary part (detection or cropping) is the
 natural next step.
 
-The fine-tuned ConvNeXt-T got 64 of 67 own photos right. Its three errors: two brake calipers
+*Second batch and pooled own-photo result.* On the 12 `test_own2` photos the fine-tuned model got
+10 right (one rim-brake caliper predicted as handlebar, one pedal as caliper), the probe 11 and
+HOG + SVM 6. Pooled with `test_own` from the saved predictions (`results/20261212-062408_pooled_own`,
+79 photos, 73 parts):
+
+| Model | Accuracy [95% CI] | Macro-F1 [95% CI] |
+|---|---|---|
+| HOG + SVM (v2) | 0.405 [0.293, 0.519] | 0.378 [0.253, 0.483] |
+| Linear probe, ConvNeXt-T | 0.924 [0.862, 0.975] | 0.922 [0.846, 0.972] |
+| **Fine-tuned ConvNeXt-T** | **0.937** [0.879, 0.987] | **0.935** [0.874, 0.984] |
+
+McNemar (Holm): HOG + SVM is worse than both pretrained models (p < 1e-9). The probe and the
+fine-tuned model are not significantly different (2 vs 3 disagreements, p = 1.0).
+
+The fine-tuned ConvNeXt-T got 64 of 67 `test_own` photos right. Its three errors: two brake calipers
 (predicted as brake rotor and rear derailleur) and one wide handlebar shot (predicted as saddle).
 
 **Conclusions.**
@@ -300,7 +319,8 @@ The fine-tuned ConvNeXt-T got 64 of 67 own photos right. Its three errors: two b
   was added, pedal reached 0.875 out-of-fold F1 with v3.
 - **Final approach.** We choose the fine-tuned CNN. The v1 model (ResNet-18) reached 0.802
   accuracy on the web test set. The final v3 model (ConvNeXt-T) reached 0.955 accuracy
-  [0.899, 1.000] on our own phone photos, which is well above the 80% target from the proposal.
+  [0.899, 1.000] on our first own-photo set, and 0.937 [0.879, 0.987] on all 79 own photos,
+  well above the 80% target from the proposal.
   This is the model the demo app runs. The two test sets differ (web photos vs. our own close-ups),
   so their scores should not be compared directly. The own-photo set is small, so its intervals
   are wide.
@@ -327,8 +347,8 @@ The fine-tuned ConvNeXt-T got 64 of 67 own photos right. Its three errors: two b
 6. *Reproducibility.* Fixed seed 441, one YAML config per experiment, and every number in this
    report traceable to a `results/` folder (config, metrics JSON, predictions CSV).
 
-**Limitations.** Training data is web photos only. The own-photo test set is small (67 images,
-5 to 11 per class; brake_caliper has only 5). Its photos come from one bike rack on one day, and
+**Limitations.** Training data is web photos only. The own-photo test sets are small (79 images in
+total, 8 to 11 per class). Its photos come from one bike rack on one day, and
 bike identity was inferred from appearance, so its confidence intervals are wide and may still be
 somewhat optimistic. brake_rotor has only 40
 development images. The labels are AI pre-labels checked by one person: both test sets
