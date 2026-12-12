@@ -1,3 +1,6 @@
+> **Superseded.** This is an early working draft from Dec 6, kept for history. Its placeholders
+> and "planned" items were completed in the final report: see [final_report.md](final_report.md).
+
 # CycleScan: Recognizing Bicycle Components from Photos
 
 Draft report text for the CS 441 final project. Paste it into the official report

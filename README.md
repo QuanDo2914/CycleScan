@@ -55,11 +55,24 @@ classes. They're small and often hidden behind other parts.
 After that test run I collected more training photos and tried stronger backbones
 (ResNet-50, ConvNeXt-Tiny, EfficientNetV2-S, ViT-B/16), picking the winner with 5-fold
 cross-validation so the test set stayed untouched. A fine-tuned **ConvNeXt-Tiny** came out on
-top at 0.89 macro-F1 in cross-validation, and that's the model the app uses. Its final score
-will come from a second test set made of photos of my own bikes.
+top at 0.89 macro-F1 in cross-validation, and that's the model the app uses.
 
-The full tables (confidence intervals, per-class scores, confusions) are in
-[report/results_tables.md](report/results_tables.md).
+Its final score comes from a second test set: 79 photos I took of parts on real bikes, after all
+models were final, scored once:
+
+| Model (v3) | Accuracy [95% CI] | Macro-F1 |
+|---|---|---|
+| HOG + SVM | 40.5% [29.3, 51.9] | 0.38 |
+| Linear probe (ConvNeXt-Tiny) | 92.4% [86.2, 97.5] | 0.92 |
+| Fine-tuned ConvNeXt-Tiny | **93.7%** [87.9, 98.7] | **0.94** |
+
+The fine-tuned model and the probe differ on only 5 photos, so that gap isn't significant
+(p = 1.0). The set is small, so the intervals are wide.
+
+The full write-up is the final report, [report/final_report.md](report/final_report.md). The
+generated tables for the v1-v3 runs (confidence intervals, per-class scores, confusions) are in
+[report/results_tables.md](report/results_tables.md), and the data card is
+[docs/DATA.md](docs/DATA.md).
 
 ## Keeping the evaluation honest
 
@@ -126,6 +139,9 @@ python -m src.cv_significance --config configs/cv_significance.yaml   # paired M
 ```bash
 python -m src.add_test_own --config configs/test_own.yaml
 python -m src.evaluate --config configs/evaluate_own.yaml
+python -m src.add_test_own --config configs/test_own2.yaml      # second batch, 12 photos
+python -m src.evaluate --config configs/evaluate_own2.yaml
+python -m src.pool_eval --eval-dirs results/<ts>_evaluate_test_own results/<ts>_evaluate_test_own2
 ```
 
 Each run writes a folder `results/<timestamp>_<experiment>/` with its config, metrics and predictions.
@@ -143,7 +159,7 @@ src/       data pipeline, the three models, evaluation, report tables, and the d
 configs/   one YAML file per experiment
 data/      manifest.csv (images themselves aren't committed)
 results/   one folder per run: config, metrics, predictions, figures
-report/    results tables, figures and the report draft
+report/    final report, results tables and figures
 tests/     unit tests
 tools/     helper scripts (contact sheets for labeling, sample predictions)
 ```

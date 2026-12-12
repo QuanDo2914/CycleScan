@@ -1,8 +1,7 @@
 # CS 441 Final Project: CycleScan, Recognizing Bicycle Components from Photos
 
-*Report text in the order of the official template. Paste each section into the template and
-insert the figures named in **[Figure: …]** at that spot (files in `report/figures/`). Every
-number comes from a `results/` folder named next to it. Items in [brackets] are for Quan to fill in.*
+*Markdown copy of the submitted report, in the order of the official template. Figures are in
+`report/figures/`. Every number comes from the `results/` folder named next to it.*
 
 **Group member names:** Quan Do
 **NetIDs:** quando2
@@ -30,7 +29,7 @@ with accuracy also reported.
 
 ## ML Approach
 
-**Approach design.** **[Figure: model_ladder.png]** Two things make the task hard: parts vary
+**Approach design.** *(Figure: `report/figures/model_ladder.png`)* Two things make the task hard: parts vary
 widely in appearance, and a close-up of one part usually shows a neighboring part too. With about
 900 labeled images, training a CNN from scratch would overfit. So we compare hand-made features
 against ImageNet transfer, as a ladder where each step changes exactly one thing. All three
@@ -100,7 +99,7 @@ merging and a duplicate check before training. Photographer grouping is a proxy 
 It keeps one person's photos of the same bike together, but it cannot guarantee complete instance
 separation (two photographers could shoot the same bike).
 
-**Data design.** **[Figure: data_overview.png]**
+**Data design.** *(Figure: `report/figures/data_overview.png`)*
 
 - *Sources.* For training and the first test set, we used openly licensed photos from Wikimedia
   Commons and Openverse (Flickr), found with our own queries and categories. No ML dataset was
@@ -171,7 +170,7 @@ Cross-validation and the own-photo test evaluate v3 ConvNeXt-T models. These eva
 different photo distributions, so their scores should not be interpreted as a direct improvement
 from 80.2% to 93.7%. Sources: `results/20261206-011017_evaluate_test`,
 `results/20261211-213011_cv_significance`, `results/20261212-062408_pooled_own`.
-**[Figure: test_accuracy_macro_f1.png]**
+*(Figure: `report/figures/test_accuracy_macro_f1.png`)*
 
 *1. Web test set (v1).* Each model was selected on validation and then tested once.
 
@@ -183,7 +182,7 @@ from 80.2% to 93.7%. Sources: `results/20261206-011017_evaluate_test`,
 
 Validation choices: augmentation helped every fine-tuning setting (0.853 vs 0.793 val macro-F1),
 unfreezing more blocks did not, and 16-px HOG cells beat 8-px cells. Per-class F1 of the CNN ranges
-from 0.951 (cassette) to 0.553 (pedal). **[Figure: cnn_transfer_confusion_matrix_row_normalized.png]**
+from 0.951 (cassette) to 0.553 (pedal). *(Figure: `report/figures/cnn_transfer_confusion_matrix_row_normalized.png`)*
 
 *2. Improvements chosen by grouped CV only (v2, v3).* The web test set was not reused, because its
 errors had already been examined.
@@ -192,7 +191,7 @@ errors had already been examined.
   Balanced sampling (0.825) and weighted loss (0.828) are tied, and label smoothing did not help.
 - Backbone probe sweep: ResNet-18 0.758, ResNet-50 0.778, EfficientNetV2-S 0.820, ViT-B/16 0.820,
   ConvNeXt-T 0.857. Fine-tuned: ConvNeXt-T 0.891, EfficientNetV2-S 0.890, ConvNeXt-T at 288 px
-  0.885. TTA changed scores by less than 0.01. **[Figure: v3_cv_candidates.png]**
+  0.885. TTA changed scores by less than 0.01. *(Figure: `report/figures/v3_cv_candidates.png`)*
 - Paired McNemar on the 643 CV predictions (Holm over 4 tests): fine-tuned ConvNeXt-T beats its
   probe (36 vs 16 disagreements, p = 0.008) and beats fine-tuned ResNet-18 (68 vs 33, p = 0.001).
   Both beat HOG with p < 1e-56. These p-values are slightly optimistic, because configurations
@@ -205,12 +204,12 @@ CNN 10/12, the probe 11/12 and HOG 6/12. Pooled from the saved predictions (73 p
 models beat HOG (Holm p < 1e-9), and the CNN and probe disagree on only 5 photos (p = 1.0).
 
 *4. Answering only when confident (first own batch only, 67 photos; separate from the 79-photo
-pooled result above).* **[Figure: selective_prediction.png]** On CV, a threshold of
+pooled result above).* *(Figure: `report/figures/selective_prediction.png`)* On CV, a threshold of
 0.66 answers 89% of photos at 95.1% accuracy (vs 90.2% when answering all). On the first batch of
 own photos, it answered 64 of 67 at 95.3% (vs 95.5% for all). It set aside 3 correct photos and
 kept all 3 errors, which were made with high confidence.
 
-*5. Where the final model looks on its errors.* **[Figure: gradcam_own_errors.png]** Grad-CAM on
+*5. Where the final model looks on its errors.* *(Figure: `report/figures/gradcam_own_errors.png`)* Grad-CAM on
 ConvNeXt-T's last stage (`tools/gradcam.py`), run on own photos after they were scored, so
 it changes nothing. In 4 of the 5 errors the heat sits on a neighboring part:
 the rotor next to a caliper, the saddle in a wide handlebar shot, the tire and fork behind a
@@ -255,10 +254,10 @@ pedal, and the cable of a rim brake. In the correct examples it sits on the labe
    imbalance handling, five backbones, TTA and resolution.
 5. *Honest negative results are reported:* fine-tuning isn't significant on either test set, and
    the confidence threshold doesn't catch the remaining errors.
-7. *Error analysis beyond the confusion matrix:* Grad-CAM heatmaps suggest that attention to
-   neighboring parts contributes to several of the final model's errors on own photos.
 6. *Reproducibility:* seed 441, one YAML config per run, and every number traceable to a
    `results/` folder.
+7. *Error analysis beyond the confusion matrix:* Grad-CAM heatmaps suggest that attention to
+   neighboring parts contributes to several of the final model's errors on own photos.
 
 **Limitations.** All training data are web photos. The own-photo test set is small (79 photos,
 8 to 11 per class) and comes from one rack on one day, with bike identity inferred. Labels are AI
@@ -267,12 +266,13 @@ brake_rotor has only 40 development images.
 
 ## Video
 
-[Link to the video, publicly viewable (YouTube unlisted, or Google Drive "anyone with the link")]
+https://www.youtube.com/watch?v=60lwoQHrOR0
 
 ## Acknowledgments / Attribution
 
-- **Code (required):** https://github.com/QuanDo2914/CycleScan. The README has the commands for
-  every result. Tags `v1` and `v2`; `main` has v3 and the app.
+- **Code (required):** https://github.com/QuanDo2914/CycleScan. Public repository. The README lists
+  the command for every result. Tags `v1` and `v2` mark earlier rounds; `main` has v3 and the demo
+  app (`python -m src.app`).
 - **Data:** data card https://github.com/QuanDo2914/CycleScan/blob/main/docs/DATA.md; per-image
   source, creator and license in
   https://github.com/QuanDo2914/CycleScan/blob/main/data/manifest.csv. Images are not
@@ -289,11 +289,12 @@ brake_rotor has only 40 development images.
   - CS 441 staff (TA Savya Khosla) for proposal feedback: installed training photos, the
     linear-probe middle model, test-set size and instance-level splits.
   - AI use: Claude (Anthropic) was used as a coding assistant for the data pipeline and
-    experiments, to pre-label candidate images (which I then checked as described in Data), and
-    to help draft report text, which I edited. The video and slides were made without AI.
-    [Quan: edit so this matches exactly what you did.]
+    experiments, to pre-label candidate images (I hand-checked all test labels and the 359 it
+    flagged unsure, as described in Data), and to help draft report text, which I edited. The
+    video and slides were made without AI.
 
 ## Group member contributions
 
-Quan Do worked alone and did all of the work: [problem choice, data collection and label review,
-own test photos, experiments, analysis, report, video].
+I worked alone and did all of the work.
+
+Single-member group: all work was done by me, so there is no split of work to report.
