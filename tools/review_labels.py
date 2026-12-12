@@ -129,8 +129,14 @@ def import_csv(path: Path) -> None:
     if fixed is not None:
         print("This CSV came from the first version of the page, whose rows were out of order.")
         print("Re-matched every answer to the photo it was given for (row i = card i).")
-        fixed.to_csv(dest, index=False)
         df = fixed
+    if dest.exists() and which == "own":  # later batches of own photos: keep earlier reviews
+        old = pd.read_csv(dest)
+        merged = pd.concat([old[~old.image_path.isin(df.image_path)], df], ignore_index=True)
+        merged.to_csv(dest, index=False)
+        print(f"Kept {len(merged) - len(df)} earlier reviews in {dest.name}")
+    elif fixed is not None:
+        df.to_csv(dest, index=False)
     else:
         shutil.copy(path, dest)
     lab = df[df.label_before != df.label_after]
