@@ -48,12 +48,26 @@ models use the same images, splits and selection metric.
   measures what the pretrained representation gives on its own. We tuned C over 10 values from
   1e-4 to 3.
 - **Model 3: fine-tuned CNN (proposed).** The same backbone and weights as Model 2. Stage A
-  trains a new 8-way head on the frozen backbone (6 epochs). Stage B unfreezes the last block(s)
-  at a lower learning rate. Augmentation is used on training images only: random resized crop,
-  flip and color jitter. Adapting the features should help separate parts that appear together
-  (a caliper and its rotor, a pedal and its crank). We tuned the stage-B learning rate
-  {1e-4, 3e-4}, the unfrozen depth {last block, last two}, augmentation on/off, the epochs, the
-  class-imbalance handling, the backbone, flip test-time augmentation (TTA) and input resolution.
+  trains a new 8-way head on the frozen backbone. Stage B unfreezes the last stage at a lower
+  learning rate. Augmentation is used on training images only. Adapting the features should help
+  separate parts that appear together (a caliper and its rotor, a pedal and its crank). The table
+  below separates what was tried from what the final model uses.
+
+*Final model settings (fine-tuned ConvNeXt-T). Source: `configs/cnn_transfer_v3_convnext_tiny.yaml`,
+`results/20261206-175717_cnn_transfer_v3_convnext_tiny/summary.json`.*
+
+| Setting | Tried (round) | Selected for the final model |
+|---|---|---|
+| Backbone (ImageNet weights) | ResNet-18 (v1, v2); probes of ResNet-18/50, EfficientNetV2-S, ViT-B/16, ConvNeXt-T; fine-tuned ConvNeXt-T and EfficientNetV2-S (v3) | ConvNeXt-T, 224 px crop |
+| Input resolution | 224, 288 px (v3) | 224 px |
+| Stage A (frozen backbone, head only) | fixed in all rounds | 6 epochs, AdamW, lr 1e-3 |
+| Stage B backbone learning rate | 1e-4, 3e-4 (v1, v2); 3e-5, 1e-4 (v3) | 1e-4 (head 1e-3), AdamW, weight decay 1e-4, cosine over 20 epochs |
+| Stage B epochs | 1 to 20, chosen by smoothed CV (v2, v3); early stopping (v1) | 16 |
+| Unfrozen blocks | last 1 or last 2 stages (v1, v2) | last stage only (`features.7`) |
+| Augmentation | on / off (v1); random-resized-crop min scale 0.5 (v1) vs 0.35 (v2, v3) | random resized crop (min scale 0.35), horizontal flip, color jitter (0.3, 0.3, 0.3, 0.05) |
+| Class-imbalance handling | balanced sampling vs class-weighted loss (v2); label smoothing 0 / 0.1 (v2) | class-weighted cross-entropy, no label smoothing |
+| Test-time augmentation | none vs horizontal flip, scored inside CV (v3) | flip TTA (average of the two softmax outputs) |
+| Batch size, seed | fixed | 32, seed 441 |
 
 **Approach innovation.**
 
@@ -76,6 +90,15 @@ models use the same images, splits and selection metric.
    offline and shows the part name, a description and the confidence for every class.
 
 ## Data
+
+**Response to proposal feedback.** The TA made four suggestions, and each is implemented:
+(1) *installed photos in training:* train is at least 60% installed per class, and model selection
+uses installed photos only; (2) *a middle model:* the frozen-feature linear probe (Model 2);
+(3) *a larger test set:* the web test has 30 to 50 images per class (278 total), plus 79 own
+photos; (4) *instance-level splits:* splits are grouped by photographer, with pHash near-duplicate
+merging and a duplicate check before training. Photographer grouping is a proxy for bike identity.
+It keeps one person's photos of the same bike together, but it cannot guarantee complete instance
+separation (two photographers could shoot the same bike).
 
 **Data design.** **[Figure: data_overview.png]**
 
@@ -143,8 +166,12 @@ over the pairs compared. All tuning and selection used validation or CV only.
 | Own photos, v3 models (ConvNeXt-T), 79 photos | 0.405 (0.378) | 0.924 (0.922) | **0.937 (0.935)** |
 | Is the CNN significantly better than the probe? | | | web: no (p = 0.30); CV: **yes (p = 0.008)**; own: no (p = 1.0) |
 
-Sources: `results/20261206-011017_evaluate_test`, `results/20261211-213011_cv_significance`,
-`results/20261212-062408_pooled_own`. **[Figure: test_accuracy_macro_f1.png]**
+Cells show accuracy, with macro-F1 in parentheses. The web test evaluates v1 ResNet-18 models.
+Cross-validation and the own-photo test evaluate v3 ConvNeXt-T models. These evaluations use
+different photo distributions, so their scores should not be interpreted as a direct improvement
+from 80.2% to 93.7%. Sources: `results/20261206-011017_evaluate_test`,
+`results/20261211-213011_cv_significance`, `results/20261212-062408_pooled_own`.
+**[Figure: test_accuracy_macro_f1.png]**
 
 *1. Web test set (v1).* Each model was selected on validation and then tested once.
 
@@ -177,14 +204,15 @@ CNN 10/12, the probe 11/12 and HOG 6/12. Pooled from the saved predictions (73 p
 0.937 [0.879, 0.987], probe 0.924 [0.862, 0.975], HOG 0.405 [0.293, 0.519]. Both pretrained
 models beat HOG (Holm p < 1e-9), and the CNN and probe disagree on only 5 photos (p = 1.0).
 
-*4. Answering only when confident.* **[Figure: selective_prediction.png]** On CV, a threshold of
+*4. Answering only when confident (first own batch only, 67 photos; separate from the 79-photo
+pooled result above).* **[Figure: selective_prediction.png]** On CV, a threshold of
 0.66 answers 89% of photos at 95.1% accuracy (vs 90.2% when answering all). On the first batch of
 own photos, it answered 64 of 67 at 95.3% (vs 95.5% for all). It set aside 3 correct photos and
 kept all 3 errors, which were made with high confidence.
 
 *5. Where the final model looks on its errors.* **[Figure: gradcam_own_errors.png]** Grad-CAM on
 ConvNeXt-T's last stage (`tools/gradcam.py`), run on own photos after they were scored, so
-it explains errors and changes nothing. In 4 of the 5 errors the heat sits on a neighboring part:
+it changes nothing. In 4 of the 5 errors the heat sits on a neighboring part:
 the rotor next to a caliper, the saddle in a wide handlebar shot, the tire and fork behind a
 pedal, and the cable of a rim brake. In the correct examples it sits on the labeled part.
 
@@ -193,19 +221,26 @@ pedal, and the cable of a rim brake. In the correct examples it sits on the labe
 - **Pretrained features matter most.** Moving from HOG to pretrained features adds about 40 to 50
   points of accuracy on every evaluation, and every comparison is significant. HOG confuses
   shape-alike classes (saddle/handlebar, cassette/derailleur).
-- **Fine-tuning helps, but by less.** It leads by 1 to 3 points everywhere. That's significant on
-  the large paired CV comparison (p = 0.008), but not on either test set, where the models
-  disagree on too few images (46 and 5). We conclude it is a small, real gain.
+- **Fine-tuning helps, but by less.** It leads by 1 to 3 points everywhere. Fine-tuning improves
+  the observed scores, with statistical support in CV (p = 0.008) but no significant advantage on
+  either independent test set, where the models disagree on too few images (46 and 5).
 - **The backbone matters more than hyperparameters.** Tuning ResNet-18 moved CV macro-F1 by about
   2 points, and switching to ConvNeXt-T added about 6 (p = 0.001).
 - **The remaining errors are confident confusions between neighboring parts:** a caliper with its
-  rotor, a pedal on its crank, a wide handlebar shot that includes the saddle. Pedal was the worst
-  web-test class (F1 0.553). After adding pedal photos it reached 0.875 out-of-fold F1 and 0.95 on
-  own photos. Grad-CAM shows the model attending to the neighbor (result 5), and because these errors are
-  confident, a confidence threshold can't catch them (result 4). Locating the primary part first, with detection or cropping, is the natural next
+  rotor, a pedal on its crank, a wide handlebar shot that includes the saddle. After additional data
+  and model changes, pedal F1 increased from 0.553 on the web test to 0.875 in CV. This comparison
+  does not isolate the effect of additional data. Grad-CAM suggests that attention to neighboring
+  parts contributes to several errors (result 5), and because these errors are confident, a
+  confidence threshold can't catch them (result 4). Locating the primary part first, with detection or cropping, is the natural next
   step.
-- **Final model:** fine-tuned ConvNeXt-T, used in the app. Its accuracy on our own phone photos
-  was 0.937 [0.879, 0.987], above the 80% target from the proposal. The own-photo set is small,
+- **Final model:** fine-tuned ConvNeXt-T, used in the app. I selected it because it had the
+  highest selection score under the predefined CV rule (installed macro-F1 0.891) and the highest
+  observed own-photo accuracy. Its advantage over the probe on the independent test sets remains
+  uncertain. The probe is also faster: 434 vs 790 ms per image on CPU (batch 1, including image
+  loading; the CNN's flip TTA doubles its forward passes), from
+  `results/20261211-161615_evaluate_test_own`. For a phone app either is fast enough, so I kept
+  the more accurate model, but the probe is a reasonable cheaper choice. The CNN's accuracy on our
+  own phone photos was 0.937 [0.879, 0.987], above the 80% target from the proposal. The own-photo set is small,
   from one rack on one day, so its intervals are wide.
 
 **Experimental Thoroughness and Innovation.**
@@ -220,8 +255,8 @@ pedal, and the cable of a rim brake. In the correct examples it sits on the labe
    imbalance handling, five backbones, TTA and resolution.
 5. *Honest negative results are reported:* fine-tuning isn't significant on either test set, and
    the confidence threshold doesn't catch the remaining errors.
-7. *Error analysis beyond the confusion matrix:* Grad-CAM heatmaps locate the cause of the
-   final model's errors on own photos (attention on the neighboring part).
+7. *Error analysis beyond the confusion matrix:* Grad-CAM heatmaps suggest that attention to
+   neighboring parts contributes to several of the final model's errors on own photos.
 6. *Reproducibility:* seed 441, one YAML config per run, and every number traceable to a
    `results/` folder.
 
