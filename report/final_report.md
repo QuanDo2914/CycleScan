@@ -182,6 +182,12 @@ models beat HOG (Holm p < 1e-9), and the CNN and probe disagree on only 5 photos
 own photos, it answered 64 of 67 at 95.3% (vs 95.5% for all). It set aside 3 correct photos and
 kept all 3 errors, which were made with high confidence.
 
+*5. Where the final model looks on its errors.* **[Figure: gradcam_own_errors.png]** Grad-CAM on
+ConvNeXt-T's last stage (`tools/gradcam.py`), run on own photos after they were scored, so
+it explains errors and changes nothing. In 4 of the 5 errors the heat sits on a neighboring part:
+the rotor next to a caliper, the saddle in a wide handlebar shot, the tire and fork behind a
+pedal, and the cable of a rim brake. In the correct examples it sits on the labeled part.
+
 **Conclusions.**
 
 - **Pretrained features matter most.** Moving from HOG to pretrained features adds about 40 to 50
@@ -195,8 +201,8 @@ kept all 3 errors, which were made with high confidence.
 - **The remaining errors are confident confusions between neighboring parts:** a caliper with its
   rotor, a pedal on its crank, a wide handlebar shot that includes the saddle. Pedal was the worst
   web-test class (F1 0.553). After adding pedal photos it reached 0.875 out-of-fold F1 and 0.95 on
-  own photos. Because these errors are confident, a confidence threshold can't catch them
-  (result 4). Locating the primary part first, with detection or cropping, is the natural next
+  own photos. Grad-CAM shows the model attending to the neighbor (result 5), and because these errors are
+  confident, a confidence threshold can't catch them (result 4). Locating the primary part first, with detection or cropping, is the natural next
   step.
 - **Final model:** fine-tuned ConvNeXt-T, used in the app. Its accuracy on our own phone photos
   was 0.937 [0.879, 0.987], above the 80% target from the proposal. The own-photo set is small,
@@ -214,6 +220,8 @@ kept all 3 errors, which were made with high confidence.
    imbalance handling, five backbones, TTA and resolution.
 5. *Honest negative results are reported:* fine-tuning isn't significant on either test set, and
    the confidence threshold doesn't catch the remaining errors.
+7. *Error analysis beyond the confusion matrix:* Grad-CAM heatmaps locate the cause of the
+   final model's errors on own photos (attention on the neighboring part).
 6. *Reproducibility:* seed 441, one YAML config per run, and every number traceable to a
    `results/` folder.
 
